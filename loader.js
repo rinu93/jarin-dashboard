@@ -34,6 +34,11 @@ const writeCache = v => { try { localStorage.setItem(CACHE, JSON.stringify(v)); 
 // screen: 'website' | 'employee' | 'member'. Returns a promise that resolves when the page is revealed.
 export function showLoader(screen = 'website') {
   if (document.querySelector('.jl')) return Promise.resolve();
+  // In the mobile app the intro plays once each time the app opens, not on every screen change.
+  if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+    try { if (sessionStorage.getItem('jarin-app-intro')) return Promise.resolve(); sessionStorage.setItem('jarin-app-intro', '1'); } catch { /* storage off */ }
+    screen = 'website';
+  }
   const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
   const el = document.createElement('div');
   el.className = 'jl'; el.setAttribute('role', 'img'); el.setAttribute('aria-label', 'JARIN Fitness Studio');
