@@ -6,6 +6,8 @@ import { MOTIONS, DAYPARTS, DEFAULT_MIXES, fromRow, configFromRow, playlist, cre
 import { DEFAULT_CONTENT, contentFromRows, OFFER_KINDS, LOGO_VIDEOS, WEEK, INTRO_SCREENS, introFor } from './content.js';
 import { mountReel } from './reel.js';
 import { showLoader } from './loader.js';
+import { isApp, DASH_ORIGIN } from './app.js';
+const HOME = isApp ? DASH_ORIGIN : location.origin;
 import { invoiceData, invoiceHtml, INVOICE_CSS, welcomeText, welcomeSubject, printInvoice } from './invoice.js';
 import {
   esc, parse, today, nowTime, addDays, addMonths, diffDays, mKey, curMonth, shiftMonth,
@@ -1001,7 +1003,7 @@ async function runRecovery(form) {
   if (v.action === 'set_login' && (v.new_password || '').length < 10) return say('err', 'The new password needs at least 10 characters.');
   btn.disabled = true;
   try {
-    const { data, error } = await supabase.functions.invoke('owner-recovery', { body: { pin: v.pin, action: v.action, new_email: v.new_email || '', new_password: v.new_password || '', redirect_to: location.origin + '/' } });
+    const { data, error } = await supabase.functions.invoke('owner-recovery', { body: { pin: v.pin, action: v.action, new_email: v.new_email || '', new_password: v.new_password || '', redirect_to: HOME + '/' } });
     if (error) throw error;
     const reasons = { wrong_pin: `Wrong PIN. ${data.tries_left ?? ''} tries left before it locks.`, locked: 'Too many wrong tries. The PIN is locked for 30 minutes.', no_pin: 'The owner hasn’t set a PIN.', not_manager: 'Only a Manager can use owner recovery.', weak_password: 'The new password needs at least 10 characters.', bad_email: 'That email address doesn’t look right.', email_taken: 'That email is already used by another login.', send_failed: 'The reset email couldn’t be sent. Try “set a new email and password” instead.' };
     if (!data || !data.ok) return say('err', reasons[data && data.reason] || 'That didn’t work. Try again.');
@@ -1410,7 +1412,7 @@ const periodDate = (p, custom) => p === 'none' ? null : p === 'custom' ? (custom
 const PERIODS = [['3', '3 months'], ['6', '6 months'], ['12', '1 year'], ['none', 'No end date'], ['custom', 'Custom date']];
 async function sendInviteEmail(inv) {
   const portal = inv.role === 'member' ? 'member' : 'staff';
-  const { error } = await supabase.auth.signInWithOtp({ email: inv.email, options: { shouldCreateUser: true, emailRedirectTo: portal === 'member' ? `${WEBSITE_URL}/member` : `${location.origin}/`, data: { full_name: inv.full_name || '', portal, invited_role: inv.role, access_until: inv.access_until || 'no end date' } } });
+  const { error } = await supabase.auth.signInWithOtp({ email: inv.email, options: { shouldCreateUser: true, emailRedirectTo: portal === 'member' ? `${WEBSITE_URL}/member` : `${HOME}/`, data: { full_name: inv.full_name || '', portal, invited_role: inv.role, access_until: inv.access_until || 'no end date' } } });
   return error;
 }
 function inviteStaffForm() {
@@ -1576,8 +1578,8 @@ document.addEventListener('submit', async e => {
   if (form.id === 'authForm') {
     e.preventDefault(); const v = formValues(form); const msg = $('#authMsg'); const btn = form.querySelector('[type=submit]'); btn.disabled = true; msg.innerHTML = '';
     try {
-      if (form.dataset.mode === 'signup') { const { data, error } = await supabase.auth.signUp({ email: v.email, password: v.password, options: { data: { full_name: v.name, portal: 'staff' }, emailRedirectTo: location.origin + '/' } }); if (error) throw error; if (!data.session) { renderLogin('signin', `<div class="ok">Account created. Open the confirmation link sent to ${esc(v.email)}, then sign in.</div>`); return; } }
-      else if (form.dataset.mode === 'forgot') { const { error } = await supabase.auth.resetPasswordForEmail(v.email, { redirectTo: location.origin + '/' }); if (error) throw error; msg.innerHTML = `<div class="ok">If ${esc(v.email)} has an account, a reset link is on its way.</div>`; }
+      if (form.dataset.mode === 'signup') { const { data, error } = await supabase.auth.signUp({ email: v.email, password: v.password, options: { data: { full_name: v.name, portal: 'staff' }, emailRedirectTo: HOME + '/' } }); if (error) throw error; if (!data.session) { renderLogin('signin', `<div class="ok">Account created. Open the confirmation link sent to ${esc(v.email)}, then sign in.</div>`); return; } }
+      else if (form.dataset.mode === 'forgot') { const { error } = await supabase.auth.resetPasswordForEmail(v.email, { redirectTo: HOME + '/' }); if (error) throw error; msg.innerHTML = `<div class="ok">If ${esc(v.email)} has an account, a reset link is on its way.</div>`; }
       else { const { error } = await supabase.auth.signInWithPassword({ email: v.email, password: v.password }); if (error) throw error; }
     } catch (err) { msg.innerHTML = `<div class="err">${esc(/Invalid login/i.test(err.message) ? 'That email and password don’t match. If you were invited, use the link in your invitation email, or reset your password.' : friendly(err))}</div>`; }
     finally { btn.disabled = false; }

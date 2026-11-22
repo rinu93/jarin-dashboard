@@ -62,13 +62,37 @@ Glow up. Lift up. Level up.`;
 export const welcomeSubject = inv => inv.isNew ? `Welcome to ${GYM.name} · Invoice ${inv.no}` : `Your ${GYM.name} renewal · Invoice ${inv.no}`;
 
 // Opens the invoice in a print window, where it can be printed or saved as PDF.
+// In the mobile app, or when pop-ups are blocked, the invoice opens over the page instead.
 export function printInvoice(inv) {
-  const w = window.open('', '_blank', 'width=820,height=900');
-  if (!w) return false;
+  const app = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  const w = app ? null : window.open('', '_blank', 'width=820,height=900');
+  if (!w) { showInvoice(inv); return true; }
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(inv.no)} · ${esc(GYM.name)}</title>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800&family=Instrument+Sans:wght@400;600;700&display=swap">
     <style>body{margin:0;background:#fff}${INVOICE_CSS}@media print{.inv{padding:0}}</style></head><body>${invoiceHtml(inv)}
     <script>window.onload=()=>setTimeout(()=>window.print(),400)<\/script></body></html>`);
   w.document.close();
   return true;
+}
+
+function showInvoice(inv) {
+  document.querySelector('.inv-sheet')?.remove();
+  const el = document.createElement('div');
+  el.className = 'inv-sheet'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', `Invoice ${inv.no}`);
+  el.innerHTML = `<style>.inv-sheet{position:fixed;inset:0;z-index:9000;background:rgba(11,9,8,.72);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);overflow:auto;padding:calc(16px + env(safe-area-inset-top,0px)) 12px calc(24px + env(safe-area-inset-bottom,0px))}
+    .inv-sheet-bar{display:flex;justify-content:flex-end;gap:8px;max-width:720px;margin:0 auto 10px}
+    .inv-sheet-bar button{font:700 14px "Instrument Sans",system-ui,sans-serif;border:0;border-radius:999px;padding:10px 18px;cursor:pointer;background:#E8A272;color:#1A0F07}
+    .inv-sheet-bar button.ghost{background:rgba(244,235,226,.12);color:#F4EBE2}
+    .inv-sheet .inv{border-radius:16px}${INVOICE_CSS}</style>
+    <div class="inv-sheet-bar">${navigator.share ? '<button type="button" data-inv="share">Share</button>' : ''}<button type="button" class="ghost" data-inv="close">Close</button></div>${invoiceHtml(inv)}`;
+  document.body.appendChild(el);
+  const close = () => { el.remove(); removeEventListener('keydown', onKey); };
+  const onKey = e => { if (e.key === 'Escape') close(); };
+  addEventListener('keydown', onKey);
+  el.addEventListener('click', e => {
+    const b = e.target.closest('[data-inv]'); if (!b) { if (e.target === el) close(); return; }
+    if (b.dataset.inv === 'close') close();
+    else navigator.share({ title: `Invoice ${inv.no} · ${GYM.name}`, text: welcomeText(inv) }).catch(() => {});
+  });
+  el.querySelector('[data-inv="close"]').focus();
 }
