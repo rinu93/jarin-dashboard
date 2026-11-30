@@ -1,0 +1,61 @@
+// Gym photo backdrop: the owner's studio photos fill the background and change on their own every
+// few seconds (Employee Dashboard → Themes → Gym photos). Pages can also jump to a photo with a
+// transition of their own: 'blur' (website and dashboard dock) or 'circle' (Member portal and the
+// dashboard menu), which opens the new photo from where the person tapped.
+// Shared by the website, the Member portal and the Employee Dashboard. Keep copies in sync.
+import { photoReel } from './content.js';
+
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ease = 'cubic-bezier(.16,1,.3,1)';
+const CSS = `.bd{position:fixed;inset:0;z-index:-3;overflow:hidden;background:#0B0908;pointer-events:none}
+.bd img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;will-change:transform,opacity}
+.bd img.on{opacity:1}
+.bd img.kb{animation:bd-kb var(--bd-s,12s) linear both}
+@keyframes bd-kb{from{transform:scale(1.08) translate3d(-1%,0,0)}to{transform:scale(1.16) translate3d(1%,-1%,0)}}
+.bd::after{content:"";position:absolute;inset:0;background:var(--bd-scrim,linear-gradient(90deg,rgba(11,9,8,.82),rgba(11,9,8,.5) 60%,rgba(11,9,8,.38)),linear-gradient(0deg,rgba(11,9,8,.7),transparent 45%))}
+@media (prefers-reduced-motion: reduce){.bd img.kb{animation:none}}`;
+
+export function createBackdrop(site, { scrim } = {}) {
+  const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
+  const el = document.createElement('div'); el.className = 'bd'; el.setAttribute('aria-hidden', 'true');
+  if (scrim) el.style.setProperty('--bd-scrim', scrim);
+  el.innerHTML = '<img alt="" decoding="async"><img alt="" decoding="async">';
+  document.body.prepend(el);
+  const [a, b] = el.querySelectorAll('img');
+  let front = a, back = b, list = [], cur = null, timer = 0, secs = 10, on = true;
+  const small = () => innerWidth < 900;
+  const src = id => `/photos/${id}${small() ? '-sm' : ''}.webp`;
+
+  async function show(id, { mode = 'fade', x, y } = {}) {
+    if (!id || id === cur || !on) return;
+    cur = id; const img = back;
+    img.src = src(id);
+    try { await img.decode(); } catch { /* still show it */ }
+    if (cur !== id) return;                                 // a newer request won
+    img.getAnimations().forEach(an => an.cancel());
+    img.classList.remove('kb'); void img.offsetWidth; img.classList.add('on', 'kb');
+    img.style.zIndex = 2; front.style.zIndex = 1;
+    const old = front; front = img; back = old;
+    if (!reduced) {
+      if (mode === 'blur') img.animate([{ opacity: 0, filter: 'blur(26px) brightness(.45)' }, { opacity: 1, filter: 'blur(0) brightness(1)' }], { duration: 1300, easing: ease });
+      else if (mode === 'circle') { const cx = x ?? innerWidth - 52, cy = y ?? innerHeight - 52; img.animate([{ clipPath: `circle(0px at ${cx}px ${cy}px)` }, { clipPath: `circle(${Math.hypot(innerWidth, innerHeight)}px at ${cx}px ${cy}px)` }], { duration: 1100, easing: ease }); }
+      else img.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 2400, easing: 'ease-in-out' });
+    }
+    setTimeout(() => { if (old !== front) old.classList.remove('on', 'kb'); }, mode === 'fade' ? 2500 : 1350);
+    schedule();
+  }
+  function schedule() { clearTimeout(timer); if (list.length > 1 && on && !document.hidden) timer = setTimeout(() => next(), secs * 1000); }
+  function next(opts) { if (!list.length) return; const i = list.indexOf(cur); show(list[(i + 1) % list.length], opts); }
+  function setConfig(content) {
+    const r = photoReel(content); secs = r.seconds; el.style.setProperty('--bd-s', (secs + 3) + 's');
+    list = r.photos.filter(p => p.enabled !== false).map(p => p.id);
+    on = r.sites[site] !== false && list.length > 0;
+    el.hidden = !on; document.documentElement.classList.toggle('has-bd', on);
+    if (!on) { clearTimeout(timer); return; }
+    if (!cur || !list.includes(cur)) { cur = null; show(list[0]); } else schedule();
+  }
+  // Jump to a page's own photo (or the next one, if the owner switched that photo off).
+  const go = (id, opts) => { if (list.includes(id)) show(id, opts); else next(opts); };
+  document.addEventListener('visibilitychange', schedule);
+  return { setConfig, show, next, go, get enabled() { return on; } };
+}

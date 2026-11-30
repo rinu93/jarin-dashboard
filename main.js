@@ -3,9 +3,10 @@ import { WEBSITE_URL } from './config.js';
 import { logoUrl, BRAND, MARK, LOCKUP, TAGLINE } from './brand.js';
 import { supabase, configured } from './supabase.js';
 import { MOTIONS, DAYPARTS, DEFAULT_MIXES, fromRow, configFromRow, playlist, createStage, readability, daypartNow } from './mixes.js';
-import { DEFAULT_CONTENT, contentFromRows, OFFER_KINDS, LOGO_VIDEOS, WEEK, INTRO_SCREENS, introFor } from './content.js';
+import { DEFAULT_CONTENT, contentFromRows, OFFER_KINDS, LOGO_VIDEOS, WEEK, INTRO_SCREENS, introFor, GYM_PHOTOS, PHOTO_SITES, photoReel } from './content.js';
 import { mountReel } from './reel.js';
 import { showLoader } from './loader.js';
+import { createBackdrop } from './photos.js';
 import { isApp, DASH_ORIGIN } from './app.js';
 const HOME = isApp ? DASH_ORIGIN : location.origin;
 import { invoiceData, invoiceHtml, INVOICE_CSS, welcomeText, welcomeSubject, printInvoice } from './invoice.js';
@@ -240,6 +241,7 @@ async function loadAll() {
   const SF = {}; for (const s of staff) SF[s.id] = { code: s.employee_code || '', name: s.name, title: s.role, phone: s.phone, email: s.email, joinDate: s.join_date, shift: s.shift, weeklyOff: s.weekly_off, active: s.active, notes: s.notes, profileId: s.profile_id };
   const P = {}; for (const p of spay) P[p.staff_id] = Number(p.monthly_salary);
   Object.assign(S, { members: M, attendance: A, equipment: E, targets: T, staff: SF, pay: P, staffAtt: satt, staffTargets: stg, payroll: prl, offers, memberOffers: moff, enquiries: enq, expenses: exp, requests: req, invitations: inv, profiles: prof, themes: (themes || []).map(fromRow), themeCfg: configFromRow(tcfg), content: contentFromRows(content), recovery: recStatus || { set: false }, recoveryLog: recLog || [] });
+  backdrop.setConfig(S.content);
   if (st) S.settings = { gymName: st.gym_name, currency: st.currency, memberPrefix: st.member_prefix, employeePrefix: st.employee_prefix, ownerPrefix: st.owner_prefix || 'JFS-O', registrationFee: Number(st.registration_fee), paidLeaves: Number(st.paid_leaves_per_month), offerWindow: Number(st.renewal_offer_window_days), reminder: st.reminder };
   if (view === 'member' && ui.memberId) await loadHistory(ui.memberId);
   loading = false; render();
@@ -787,7 +789,7 @@ function vThemes() {
         ${cfg.mode === 'pinned' ? `<label class="lbl" for="mixPinned">Pinned mix</label><select id="mixPinned" class="field-inline" data-act-change="mixPinned">${all.filter(m => m.enabled).map(m => `<option value="${esc(m.id)}" ${m.id === (cfg.pinned || live[0].id) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>` : `<label class="lbl" for="mixInterval">Change every</label><select id="mixInterval" class="field-inline" data-act-change="mixInterval">${(INTERVALS.some(i => i[0] === cfg.intervalSec) ? INTERVALS : [...INTERVALS, [cfg.intervalSec, cfg.intervalSec + ' seconds']].sort((x, y) => x[0] - y[0])).map(([v, l]) => `<option value="${v}" ${v === cfg.intervalSec ? 'selected' : ''}>${l}</option>`).join('')}</select>`}
         <label class="lbl" style="display:flex;gap:8px;align-items:center;margin-top:16px"><input type="checkbox" data-act-change="mixVisitor" ${cfg.visitorControls ? 'checked' : ''}> Let visitors skip and pause mixes</label>
         <p class="meta">Visitors can always pause the moving background, because some people find motion distracting.</p></section></div>
-    ${visualsPanels()}
+    ${visualsPanels()}${photosPanel()}
     <section class="panel"><div class="panel-head"><h2>Your mixes</h2><span class="meta">${all.filter(m => m.enabled).length} of ${all.length} playing</span></div>
       <div class="mix-grid">${all.map((m, i) => { const r = readability(m); const isLive = live.some(x => x.id === m.id);
         return `<article class="mix ${m.enabled ? '' : 'off'} ${pm.id === m.id ? 'sel' : ''}">
@@ -860,6 +862,18 @@ function applyDashTheme() {
 }
 const reelCfg = () => S.content.logo_reel || DEFAULT_CONTENT.logo_reel;
 const saveContent = (key, value, msg = 'Website updated') => mutate(() => q(supabase.from('site_content').upsert({ key, value })), msg);
+const photoCfg = () => photoReel(S.content);
+function photosPanel() {
+  const r = photoCfg(); const own = isOwner(); const dis = own ? '' : 'disabled';
+  return `<section class="panel"><div class="panel-head"><h2>Gym photos</h2><span class="meta">${r.photos.filter(p => p.enabled !== false).length} of ${r.photos.length} on</span></div>
+    <p class="meta" style="margin:0">Studio photos fill the background and change on their own. Each page also brings its own photo in with a transition.${own ? '' : ' Only the owner can change these.'}</p>
+    <div class="ph-ctl"><label class="lbl" for="phSecs">Change photo every</label><select id="phSecs" class="field-inline" data-act-change="phSecs" ${dis}>${[5, 8, 10, 15, 20, 30, 60].map(n => `<option value="${n}" ${n === r.seconds ? 'selected' : ''}>${n} seconds</option>`).join('')}</select>
+      <div class="ph-sites">${Object.entries(PHOTO_SITES).map(([k, l]) => `<label class="switch"><input type="checkbox" data-act-change="phSite" data-site="${k}" ${r.sites[k] !== false ? 'checked' : ''} ${dis}><span>${esc(l)}</span></label>`).join('')}</div></div>
+    <div class="ph-grid">${r.photos.map((p, i) => `<figure class="ph ${p.enabled === false ? 'off' : ''}"><img src="/photos/${esc(p.id)}-sm.webp" alt="${esc(GYM_PHOTOS[p.id])}" loading="lazy"><figcaption><b>${esc(GYM_PHOTOS[p.id])}</b>
+      <span class="row-actions"><label class="switch"><input type="checkbox" data-act-change="phOn" data-id="${esc(p.id)}" ${p.enabled !== false ? 'checked' : ''} ${dis} aria-label="Show ${esc(GYM_PHOTOS[p.id])}"><span>${p.enabled !== false ? 'On' : 'Off'}</span></label>
+      ${own ? `<button class="btn sm" data-act="phMove" data-id="${esc(p.id)}" data-v="-1" ${i === 0 ? 'disabled' : ''} aria-label="Show ${esc(GYM_PHOTOS[p.id])} earlier">↑</button><button class="btn sm" data-act="phMove" data-id="${esc(p.id)}" data-v="1" ${i === r.photos.length - 1 ? 'disabled' : ''} aria-label="Show ${esc(GYM_PHOTOS[p.id])} later">↓</button>` : ''}</span></figcaption></figure>`).join('')}</div>
+    <p class="meta" style="margin:0">These are AI concept images of the facilities. Real photos of the studio can replace them later.</p></section>`;
+}
 function visualsPanels() {
   const cfg = S.themeCfg || configFromRow(null); const all = allMixes().filter(m => m.enabled !== false); const rc = reelCfg(); const vids = rc.videos || [];
   return `<div class="grid2">
@@ -1099,12 +1113,16 @@ const VIEW_FN = { recovery: vRecovery, content: vContent, themes: vThemes, backu
    ====================================================================== */
 function renderApp() {
   if (!$('#main')) {
-    root.innerHTML = `<div class="app"><aside class="rail">
-      <a class="brand" href="#overview" style="text-decoration:none;color:inherit" aria-label="${BRAND} dashboard">${LOCKUP}</a>
-      <nav class="views" id="nav" aria-label="Sections"></nav>
-      <div class="rail-foot"><label class="mytheme" id="myThemeWrap" hidden><span>My theme</span><select id="myTheme" data-act-change="myTheme" aria-label="My dashboard theme"></select></label><div class="tagline">${TAGLINE}</div><div class="me"><b id="meName"></b><span id="meRole"></span></div>
-        ${''}<button class="btn sm" data-act="settings">Gym settings</button><a class="btn sm" href="${WEBSITE_URL}" target="_blank" rel="noopener">View website</a><button class="btn sm" data-act="signOut">Sign out</button></div>
-    </aside><main id="main"></main></div>`;
+    root.innerHTML = `<div class="app ab">
+      <header class="topbar"><a class="brand pill" href="#overview" style="text-decoration:none;color:inherit" aria-label="${BRAND} dashboard">${LOCKUP}</a>
+        <div class="me pill"><b id="meName"></b><span id="meRole"></span></div></header>
+      <main id="main"></main>
+      <nav class="dock glass" id="dock" aria-label="Main sections"></nav>
+      <div class="lens" id="lensMenu" role="dialog" aria-modal="true" aria-label="All sections"><img class="lens-peek" alt="" aria-hidden="true">
+        <div class="lens-in"><div class="lens-grid" id="nav"></div>
+          <div class="lens-foot"><label class="mytheme" id="myThemeWrap" hidden><span>My theme</span><select id="myTheme" data-act-change="myTheme" aria-label="My dashboard theme"></select></label>
+            <button class="btn sm" data-act="settings">Gym settings</button><a class="btn sm" href="${WEBSITE_URL}" target="_blank" rel="noopener">View website</a><button class="btn sm" data-act="signOut">Sign out</button><button class="btn sm" type="button" data-lens="close">Close</button></div></div></div>
+    </div>`;
   }
   const main = $('#main'); const a = document.activeElement; const fid = a && a.id && main.contains(a) ? a.id : null; let ss = null;
   try { ss = fid ? a.selectionStart : null; } catch (e) { /* ignore */ }
@@ -1113,21 +1131,76 @@ function renderApp() {
   main.innerHTML = (recent ? `<div class="banner warn">On ${esc(fmtDate(String(recent.at).slice(0, 10)))}, ${esc(recent.manager_name || 'a manager')} used your recovery PIN (${recent.action === 'set_login' ? 'changed your login' : 'sent a password reset link'}). If you didn’t ask for this, change your PIN in <a href="#team">Logins &amp; Access</a>.</div>` : '') + (needPw ? `<div class="banner" style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><span>You signed in with an email link. Set a password so you can sign in normally next time.</span><button class="btn sm primary" data-act="setPassword">Set password</button></div>` : '') + (loading ? '<div class="empty">Loading your gym records…</div>' : VIEW_FN[view]());
   const rb = renewalBuckets();
   const badges = { renewals: rb.due7.length, equipment: list('equipment').filter(e => eqState(e).cls === 'bad').length, enquiries: S.enquiries.filter(e => e.status === 'New').length, approvals: isOwner() ? pendingApprovals() : 0, team: S.profiles.filter(p => p.role === 'pending' && p.portal !== 'member').length };
-  $('#nav').innerHTML = VIEWS.filter(([k]) => allowed(k)).map(([k, l]) => `<a href="#${k}" ${k === view || (view === 'member' && k === 'members') ? 'aria-current="page"' : ''}><span>${l}</span>${badges[k] ? `<span class="count">${badges[k]}</span>` : ''}</a>`).join('')
-    + `<a href="#" data-act="settings" class="mobile-only"><span>Settings</span></a><a href="#" data-act="signOut" class="mobile-only"><span>Sign out</span></a>`;
-  mountThemeStage(); applyDashTheme();
+  renderNav(badges);
+  mountThemeStage(); applyDashTheme(); viewChanged();
   document.body.classList.remove('authpage');
   $('#meName').textContent = me.full_name || me.email;
   const st = isOwner() ? null : myStaff(); const myCode = isOwner() ? me.owner_code : st && st.code; $('#meRole').innerHTML = `${esc(ROLE_LABEL[myRole()] || '')}${myCode ? ` · <span class="empcode">${esc(myCode)}</span>` : ''}`;
   document.title = 'Employee Dashboard · ' + (S.settings.gymName || BRAND);
   if (fid) { const el = document.getElementById(fid); if (el) { el.focus(); try { if (ss !== null) el.setSelectionRange(ss, ss); } catch (e) { /* ignore */ } } }
 }
+/* ---------- design A + B: a dock for the main screens, a glass lens for everything ---------- */
+const DOCK_FOR = { owner: ['overview', 'members', 'attendance', 'finance'], manager: ['overview', 'members', 'attendance', 'renewals'], trainer: ['overview', 'me', 'clients', 'attendance'], receptionist: ['overview', 'members', 'attendance', 'enquiries'] };
+const DOCK_ICON = {
+  overview: '<rect x="3.5" y="3.5" width="7" height="8" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.5"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.5"/><rect x="3.5" y="14.5" width="7" height="6" rx="1.5"/>',
+  members: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-1a5.5 5.5 0 0 1 11 0v1"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20v-1a5.5 5.5 0 0 0-3.5-5.1"/>',
+  attendance: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M8.5 14.5l2.3 2.3 4.7-4.6"/>',
+  finance: '<path d="M4 20V4M4 20h16"/><path d="M7.5 15l3.5-4 3 2.5 4.5-6"/>',
+  renewals: '<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/>',
+  me: '<circle cx="12" cy="7" r="3.5"/><path d="M4.5 21v-1.5A5.5 5.5 0 0 1 10 14h4a5.5 5.5 0 0 1 5.5 5.5V21"/>',
+  clients: '<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/>',
+  enquiries: '<path d="M4 20l1.3-3.9A8 8 0 1 1 8 19z"/>',
+  all: '<circle cx="6" cy="6" r="2"/><circle cx="12" cy="6" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="6" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18" cy="12" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="12" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
+};
+const DOCK_LABEL = { overview: 'Home', members: 'Members', attendance: 'Check-ins', finance: 'Money', renewals: 'Renewals', me: 'My work', clients: 'Clients', enquiries: 'Enquiries' };
+const VIEW_PHOTO = k => { const ids = Object.keys(GYM_PHOTOS); const i = VIEWS.findIndex(v => v[0] === k); return ids[(i < 0 ? 0 : i) % ids.length]; };
+const svgI = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+function renderNav(badges) {
+  const cur = view === 'member' ? 'members' : view;
+  const mine = (DOCK_FOR[myRole()] || DOCK_FOR.receptionist).filter(allowed).slice(0, 4);
+  const inDock = mine.includes(cur);
+  $('#dock').innerHTML = `<span class="dock-lens" aria-hidden="true"></span>` + mine.map(k => `<a href="#${k}" data-nav="dock" ${k === cur ? 'aria-current="page"' : ''}>${svgI(DOCK_ICON[k] || DOCK_ICON.overview)}<span>${esc(DOCK_LABEL[k] || (VIEWS.find(v => v[0] === k) || [])[1] || k)}</span>${badges[k] ? `<i class="count">${badges[k]}</i>` : ''}</a>`).join('')
+    + `<button type="button" class="dock-all" data-lens="open" aria-expanded="false" aria-controls="lensMenu" ${inDock ? '' : 'aria-current="page"'}>${svgI(DOCK_ICON.all)}<span>${inDock ? 'All' : esc((VIEWS.find(v => v[0] === cur) || [])[1] || 'All')}</span>${Object.entries(badges).some(([k, n]) => n && !mine.includes(k)) ? '<i class="dot"></i>' : ''}</button>`;
+  $('#nav').innerHTML = VIEWS.filter(([k]) => allowed(k)).map(([k, l]) => `<a href="#${k}" data-nav="lens" data-photo="${VIEW_PHOTO(k)}" ${k === cur ? 'aria-current="page"' : ''}><span>${esc(l)}</span>${badges[k] ? `<i class="count">${badges[k]}</i>` : ''}</a>`).join('');
+  requestAnimationFrame(placeDockLens);
+}
+function placeDockLens() {
+  const lens = document.querySelector('#dock .dock-lens'); const on = document.querySelector('#dock [aria-current]'); if (!lens || !on) return;
+  lens.style.transform = `translateX(${on.offsetLeft}px)`; lens.style.width = on.offsetWidth + 'px';
+}
+function openLens(open) {
+  const m = $('#lensMenu'); if (!m) return; m.classList.toggle('open', open);
+  document.querySelector('#dock [data-lens]')?.setAttribute('aria-expanded', String(open)); document.documentElement.classList.toggle('lens-open', open);
+  if (open) (m.querySelector('[aria-current]') || m.querySelector('a'))?.focus(); else document.querySelector('#dock [data-lens]')?.focus({ preventScroll: true });
+}
+// The next view change animates with the dock's blur, or the lens's circle from where it was tapped.
+let navFx = { mode: 'blur' }, shownView = null;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function viewChanged() {
+  const cur = view === 'member' ? 'members' : view;
+  if (shownView === cur) return; const first = shownView === null; shownView = cur;
+  backdrop.go(VIEW_PHOTO(cur), first ? { mode: 'fade' } : navFx); navFx = { mode: 'blur' };
+  if (!first && !reduceMotion) [...$('#main').children].slice(0, 4).forEach((el, i) => el.animate([{ opacity: 0, transform: 'translateY(26px)', filter: 'blur(10px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { duration: 750, delay: 60 + i * 90, easing: 'cubic-bezier(.16,1,.3,1)' }));
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-lens="open"]')) { openLens(!$('#lensMenu').classList.contains('open')); return; }
+  if (e.target.closest('[data-lens="close"]')) { openLens(false); return; }
+  const a = e.target.closest('[data-nav]'); if (!a) return;
+  if (a.dataset.nav === 'lens') { const r = a.getBoundingClientRect(); navFx = { mode: 'circle', x: e.clientX || r.left + 30, y: e.clientY || r.top + r.height / 2 }; openLens(false); }
+  else navFx = { mode: 'blur' };
+});
+document.addEventListener('pointerover', e => { const a = e.target.closest('#nav [data-photo]'); const img = document.querySelector('#lensMenu .lens-peek'); if (a && img) { img.src = `/photos/${a.dataset.photo}-sm.webp`; img.classList.add('on'); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#lensMenu')?.classList.contains('open')) openLens(false); });
+addEventListener('resize', () => placeDockLens());
+
 function authCard(inner) {
   document.body.classList.add('authpage');
   setTimeout(mountAuthReel, 0);
   root.innerHTML = `<div class="auth"><div class="auth-card"><div class="auth-reel" id="authReel" aria-hidden="true"></div><img class="auth-logo" src="${logoUrl}" alt="${BRAND} – ${TAGLINE}" width="1000" height="375"><div class="meta" style="font-size:13px;font-weight:600">Employee Dashboard</div>${inner}<a class="meta" href="${WEBSITE_URL}" style="text-decoration:none">Go to the JARIN website</a></div></div>`;
 }
 showLoader('employee');
+const backdrop = createBackdrop('dashboard', { scrim: 'linear-gradient(rgba(11,9,8,.85),rgba(11,9,8,.9))' });
+backdrop.setConfig(DEFAULT_CONTENT);
 let authReelCfg = null;
 function mountAuthReel() {
   const el = document.getElementById('authReel'); if (!el) return;
@@ -1136,6 +1209,7 @@ function mountAuthReel() {
   if (on) mountReel(el, cfg);
 }
 if (configured) supabase.from('site_content').select('value').eq('key', 'logo_reel').maybeSingle().then(({ data }) => { authReelCfg = data ? data.value : DEFAULT_CONTENT.logo_reel; mountAuthReel(); }, () => {});
+if (configured) supabase.from('site_content').select('value').eq('key', 'photo_reel').maybeSingle().then(({ data }) => { if (data) backdrop.setConfig({ photo_reel: data.value }); }, () => {});
 
 function renderLogin(mode = 'signin', msg = '') {
   const signup = mode === 'signup', forgot = mode === 'forgot';
@@ -1515,6 +1589,7 @@ const ACT = {
   mixDelete: d => { const m = allMixes().find(x => x.id === d.id); if (m) openModal('Delete mix?', `<p><b>${esc(m.name)}</b> will stop playing on the website and be removed.</p>`, { danger: true, submitLabel: 'Delete', submit: () => mutate(() => q(supabase.from('site_themes').delete().eq('id', d.id)), 'Mix deleted') }); },
   dashMode: d => setThemeCfg(d.v === 'fixed' ? { dashboard_mode: 'fixed', dashboard_theme: (S.themeCfg && S.themeCfg.dashboardTheme) || playlist(allMixes(), S.themeCfg || {})[0].id } : { dashboard_mode: d.v }, 'Dashboard theme updated'),
   reelMove: d => { const rc = { ...reelCfg(), videos: reelCfg().videos.slice() }; const i = rc.videos.findIndex(v => v.id === d.id); const j = i + Number(d.v); if (i < 0 || j < 0 || j >= rc.videos.length) return; [rc.videos[i], rc.videos[j]] = [rc.videos[j], rc.videos[i]]; return saveContent('logo_reel', rc, 'Order updated'); },
+  phMove: d => { if (!isOwner()) return; const r = photoCfg(); const ps = r.photos.slice(); const i = ps.findIndex(p => p.id === d.id); const j = i + Number(d.v); if (i < 0 || j < 0 || j >= ps.length) return; [ps[i], ps[j]] = [ps[j], ps[i]]; return saveContent('photo_reel', { ...r, photos: ps }, 'Photo order updated'); },
   reelPreview: d => openModal(LOGO_VIDEOS[d.id] || 'Logo animation', `<video class="reel-preview" src="/media/${esc(d.id)}.mp4" poster="/media/${esc(d.id)}.jpg" autoplay muted playsinline controls></video>`),
   cEdit: d => contentForm(d.k),
   cReset: d => openModal('Reset to the fee guide?', `<p>This replaces the current <b>${esc(d.k)}</b> on the website with the values from the JARIN fee guide.</p>`, { submitLabel: 'Reset', submit: () => saveContent(d.k, DEFAULT_CONTENT[d.k], 'Reset to the fee guide') }),
@@ -1542,6 +1617,14 @@ document.addEventListener('change', e => {
   if (a === 'mixEnabled') { const on = el.checked; if (!on && allMixes().filter(m => m.enabled).length <= 1) { el.checked = true; toast('Keep at least one mix playing.'); return; } mutate(() => q(supabase.from('site_themes').update({ enabled: on }).eq('id', el.dataset.id)), on ? 'Mix is playing on the website' : 'Mix taken off the website'); return; }
   if (a === 'myTheme') { try { if (el.value) localStorage.setItem(dashKey(), el.value); else localStorage.removeItem(dashKey()); } catch (e) { /* ignore */ } applyDashTheme(); toast('Your dashboard theme is saved on this device'); return; }
   if (a === 'dashTheme') { setThemeCfg({ dashboard_theme: el.value }, 'Dashboard theme updated'); return; }
+  if (a === 'phSecs' || a === 'phSite' || a === 'phOn') {
+    if (!isOwner()) return;
+    const r = photoCfg();
+    if (a === 'phSecs') r.seconds = Number(el.value);
+    else if (a === 'phSite') r.sites = { ...r.sites, [el.dataset.site]: el.checked };
+    else { if (!el.checked && r.photos.filter(p => p.enabled !== false).length <= 1) { el.checked = true; toast('Keep at least one photo on, or switch photos off for each site above.'); return; } r.photos = r.photos.map(p => p.id === el.dataset.id ? { ...p, enabled: el.checked } : p); }
+    saveContent('photo_reel', r, a === 'phSecs' ? `Photos now change every ${r.seconds} seconds` : a === 'phSite' ? `${PHOTO_SITES[el.dataset.site]} photos ${el.checked ? 'on' : 'off'}` : `${GYM_PHOTOS[el.dataset.id]} ${el.checked ? 'added' : 'removed'}`); return;
+  }
   if (a === 'reelDash') { saveContent('logo_reel', { ...reelCfg(), dashboard: el.checked }, 'Logo animations updated'); return; }
   if (a === 'introOn' || a === 'introClip' || a === 'introSecs') {
     if (!isOwner()) return;
