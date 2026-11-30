@@ -590,7 +590,7 @@ language plpgsql security definer set search_path = public as $$
 declare
   t text; n int; cols text; counts jsonb := '{}'::jsonb;
   tables text[] := array['staff','staff_pay','staff_attendance','staff_targets','payroll','members','payments','attendance',
-                         'member_history','member_offers','targets','equipment','service_logs','expenses','offers','enquiries','site_themes','site_content'];
+                         'member_history','member_offers','targets','equipment','service_logs','expenses','offers','enquiries','site_themes','site_content','build_settings','build_expenses'];
 begin
   if not public.is_owner() then return json_build_object('ok', false, 'reason', 'not_owner'); end if;
   perform set_config('jfs.restoring', 'on', true);
@@ -613,7 +613,7 @@ begin
     -- columns missing from older backups get their default value
     select string_agg(case when c.column_default is not null then format('coalesce(%I, %s)', c.column_name, c.column_default) else quote_ident(c.column_name) end, ', ' order by c.ordinal_position)
       into cols from information_schema.columns c where c.table_schema = 'public' and c.table_name = t;
-    if t = 'site_content' then
+    if t in ('site_content','build_settings') then
       execute format('insert into public.%I select %s from _r on conflict (key) do update set value = excluded.value', t, cols);
     else
       execute format('insert into public.%I select %s from _r on conflict do nothing', t, cols);
@@ -1149,3 +1149,39 @@ grant execute on function public.set_recovery_pin(text), public.recovery_status(
 alter table public.site_content drop constraint if exists site_content_key_check;
 alter table public.site_content add constraint site_content_key_check
   check (key in ('facts','fees','plans','benefits','services','terms','hours','logo_reel','photo_reel'));
+
+-- =====================================================================
+-- v9 · Building loan tracker (owner only)
+-- Mirrors the owner's "Loan vs Expense Tracker" workbook: loan summary,
+-- account allocations, monthly commitments and income (build_settings),
+-- and the expense log (build_expenses). Only the owner can see or change it.
+-- =====================================================================
+create table if not exists public.build_settings (
+  key        text primary key check (key in ('loan','accounts','commitments','income')),
+  value      jsonb not null,
+  updated_at timestamptz not null default now()
+);
+create table if not exists public.build_expenses (
+  id         uuid primary key default gen_random_uuid(),
+  sort       integer not null default 0,
+  name       text not null check (length(name) between 1 and 200),
+  amount     numeric(14,2) not null default 0 check (amount >= 0),
+  paid_to    text,
+  account    text,
+  paid_on    date,
+  work_start date,
+  work_end   date,
+  status     text not null default 'Yet to Start' check (status in ('Yet to Start','Material Booked','Material in Transit','Material Delivered','In Progress','Completed','On Hold')),
+  notes      text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists build_expenses_sort on public.build_expenses (sort, created_at);
+alter table public.build_settings enable row level security;
+alter table public.build_expenses enable row level security;
+drop policy if exists build_settings_owner on public.build_settings;
+create policy build_settings_owner on public.build_settings for all to authenticated using (public.is_owner()) with check (public.is_owner());
+drop policy if exists build_expenses_owner on public.build_expenses;
+create policy build_expenses_owner on public.build_expenses for all to authenticated using (public.is_owner()) with check (public.is_owner());
+revoke all on public.build_settings, public.build_expenses from anon;
+grant select, insert, update, delete on public.build_settings, public.build_expenses to authenticated;

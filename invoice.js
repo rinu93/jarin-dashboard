@@ -62,10 +62,9 @@ Glow up. Lift up. Level up.`;
 export const welcomeSubject = inv => inv.isNew ? `Welcome to ${GYM.name} · Invoice ${inv.no}` : `Your ${GYM.name} renewal · Invoice ${inv.no}`;
 
 // Opens the invoice in a print window, where it can be printed or saved as PDF.
-// In the mobile app, or when pop-ups are blocked, the invoice opens over the page instead.
+// When pop-ups are blocked, the invoice opens over the page instead.
 export function printInvoice(inv) {
-  const app = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
-  const w = app ? null : window.open('', '_blank', 'width=820,height=900');
+  const w = window.open('', '_blank', 'width=820,height=900');
   if (!w) { showInvoice(inv); return true; }
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(inv.no)} · ${esc(GYM.name)}</title>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800&family=Instrument+Sans:wght@400;600;700&display=swap">

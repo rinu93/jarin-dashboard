@@ -475,3 +475,28 @@ html.has-bd .panel,html.has-bd .kpi,html.has-bd .card{background:rgba(20,16,13,.
 @media (prefers-reduced-motion: reduce){.dock-lens,.lens,.lens-grid a,.lens-peek{transition:none}}
 .lens-foot .mytheme[hidden]{display:none}
 html.has-bd #dashStage{opacity:.25}
+
+/* Building loan tracker */
+.bprog{display:flex;height:22px;border-radius:999px;overflow:hidden;background:var(--surface-2);border:1px solid var(--line)}
+.bprog span{height:100%;min-width:2px}
+.bchip{display:inline-block;white-space:nowrap;font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;color:var(--c);background:color-mix(in srgb,var(--c) 18%,transparent);border:1px solid color-mix(in srgb,var(--c) 45%,transparent)}
+.bsrc{all:unset;box-sizing:border-box;cursor:pointer;width:100%;border-radius:10px;padding:4px 6px;margin:0 -6px}
+.bsrc:hover,.bsrc.on{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.bsrc:focus-visible{outline:2px solid var(--accent)}
+.watch{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.watch li{padding:10px 14px;border-radius:12px;border-left:4px solid var(--muted);background:var(--surface-2)}
+.watch li.bad{border-color:var(--bad)}.watch li.warn{border-color:#D9A21B}.watch li.info{border-color:#4A90D9}
+.bfilters{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.bfilters .seg button{font-size:12.5px}
+.sortbtn{all:unset;cursor:pointer;font:inherit;color:inherit}
+.sortbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+table tr.tot td{font-weight:700;border-top:2px solid var(--line)}
+table tr.sel td{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.progress.thin{height:4px;margin-top:6px}
+.grid2.tight{gap:16px;margin-top:8px}
+.grid2.tight h3{margin:0 0 6px;font-size:14px}
+.blog td{vertical-align:top}
+.brow{display:grid;grid-template-columns:minmax(0,1fr) 140px auto;gap:8px;align-items:center;margin-bottom:6px}
+.brow input{font:inherit}
+@media (max-width:560px){.brow{grid-template-columns:1fr 110px}.brow label{grid-column:1/-1}}
+#modalRoot .overlay{z-index:120}
