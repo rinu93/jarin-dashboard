@@ -3,7 +3,7 @@ import { WEBSITE_URL } from './config.js';
 import { logoUrl, BRAND, MARK, LOCKUP, TAGLINE } from './brand.js';
 import { supabase, configured } from './supabase.js';
 import { MOTIONS, DAYPARTS, DEFAULT_MIXES, fromRow, configFromRow, playlist, createStage, readability, daypartNow } from './mixes.js';
-import { DEFAULT_CONTENT, contentFromRows, OFFER_KINDS, LOGO_VIDEOS, WEEK, INTRO_SCREENS, introFor, GYM_PHOTOS, PHOTO_SITES, photoReel } from './content.js';
+import { DEFAULT_CONTENT, contentFromRows, OFFER_KINDS, LOGO_VIDEOS, WEEK, INTRO_SCREENS, introFor, GYM_PHOTOS, PHOTO_SITES, photoReel, PAGE_PHOTOS, PAGE_NAMES } from './content.js';
 import { mountReel } from './reel.js';
 import { showLoader } from './loader.js';
 import { createBackdrop } from './photos.js';
@@ -867,10 +867,10 @@ const photoCfg = () => photoReel(S.content);
 function photosPanel() {
   const r = photoCfg(); const own = isOwner(); const dis = own ? '' : 'disabled';
   return `<section class="panel"><div class="panel-head"><h2>Gym photos</h2><span class="meta">${r.photos.filter(p => p.enabled !== false).length} of ${r.photos.length} on</span></div>
-    <p class="meta" style="margin:0">Studio photos fill the background and change on their own. Each page also brings its own photo in with a transition.${own ? '' : ' Only the owner can change these.'}</p>
+    <p class="meta" style="margin:0">Studio photos fill the background and change on their own. On the website each page rotates only its own photos, shown under each picture.${own ? '' : ' Only the owner can change these.'}</p>
     <div class="ph-ctl"><label class="lbl" for="phSecs">Change photo every</label><select id="phSecs" class="field-inline" data-act-change="phSecs" ${dis}>${[5, 8, 10, 15, 20, 30, 60].map(n => `<option value="${n}" ${n === r.seconds ? 'selected' : ''}>${n} seconds</option>`).join('')}</select>
       <div class="ph-sites">${Object.entries(PHOTO_SITES).map(([k, l]) => `<label class="switch"><input type="checkbox" data-act-change="phSite" data-site="${k}" ${r.sites[k] !== false ? 'checked' : ''} ${dis}><span>${esc(l)}</span></label>`).join('')}</div></div>
-    <div class="ph-grid">${r.photos.map((p, i) => `<figure class="ph ${p.enabled === false ? 'off' : ''}"><img src="/photos/${esc(p.id)}-sm.webp" alt="${esc(GYM_PHOTOS[p.id])}" loading="lazy"><figcaption><b>${esc(GYM_PHOTOS[p.id])}</b>
+    <div class="ph-grid">${r.photos.map((p, i) => `<figure class="ph ${p.enabled === false ? 'off' : ''}"><img src="/photos/${esc(p.id)}-sm.webp" alt="${esc(GYM_PHOTOS[p.id])}" loading="lazy"><figcaption><b>${esc(GYM_PHOTOS[p.id])}</b><span class="meta">Website: ${esc(PAGE_NAMES[Object.keys(PAGE_PHOTOS).find(k => PAGE_PHOTOS[k].includes(p.id))] || 'all pages')} page</span>
       <span class="row-actions"><label class="switch"><input type="checkbox" data-act-change="phOn" data-id="${esc(p.id)}" ${p.enabled !== false ? 'checked' : ''} ${dis} aria-label="Show ${esc(GYM_PHOTOS[p.id])}"><span>${p.enabled !== false ? 'On' : 'Off'}</span></label>
       ${own ? `<button class="btn sm" data-act="phMove" data-id="${esc(p.id)}" data-v="-1" ${i === 0 ? 'disabled' : ''} aria-label="Show ${esc(GYM_PHOTOS[p.id])} earlier">↑</button><button class="btn sm" data-act="phMove" data-id="${esc(p.id)}" data-v="1" ${i === r.photos.length - 1 ? 'disabled' : ''} aria-label="Show ${esc(GYM_PHOTOS[p.id])} later">↓</button>` : ''}</span></figcaption></figure>`).join('')}</div>
     <p class="meta" style="margin:0">These are AI concept images of the facilities. Real photos of the studio can replace them later.</p></section>`;

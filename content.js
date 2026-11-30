@@ -41,6 +41,9 @@ export const DEFAULT_CONTENT = {
 };
 // AI concept photos of the studio (facilities only), in public/photos as <id>.webp and <id>-sm.webp.
 export const GYM_PHOTOS = { floor: 'Training floor', strength: 'Strength zone', functional: 'Functional zone', cardio: 'Cardio zone', machines: 'Machine zone', dumbbells: 'Free weights', barbell: 'Barbell close-up', mobility: 'Mobility corner', reception: 'Welcome desk', lockers: 'Lockers & changing', washroom: 'Washrooms', physio: 'Physio room', recovery: 'Refuel bar' };
+// Each website page has its own photos, so no photo shows on two pages.
+export const PAGE_PHOTOS = { home: ['floor', 'barbell'], membership: ['strength', 'dumbbells', 'machines'], train: ['functional', 'cardio', 'mobility', 'physio'], visit: ['reception', 'lockers', 'washroom', 'recovery'] };
+export const PAGE_NAMES = { home: 'Home', membership: 'Membership', train: 'Train', visit: 'Visit' };
 export const PHOTO_SITES = { website: 'Website', member: 'Member portal', dashboard: 'Employee dashboard' };
 export function photoReel(c) {
   const d = DEFAULT_CONTENT.photo_reel; const r = (c && c.photo_reel) || d;
