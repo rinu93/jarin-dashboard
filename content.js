@@ -34,15 +34,15 @@ export const DEFAULT_CONTENT = {
     'Offers cannot be combined. Special packages are approved by the studio manager.',
   ],
   hours: { open: '06:00', close: '22:30', closed: [], note: '' },
-  photo_reel: { seconds: 10, sites: { website: true, member: true, dashboard: true }, photos: ['floor', 'strength', 'functional', 'cardio', 'machines', 'dumbbells', 'barbell', 'mobility', 'reception', 'lockers', 'washroom', 'physio', 'recovery'].map(id => ({ id, enabled: true })) },
+  photo_reel: { seconds: 10, sites: { website: true, member: true, dashboard: true }, photos: ['wall-bronze', 'floor', 'strength', 'functional', 'cardio', 'machines', 'dumbbells', 'barbell', 'mobility', 'reception', 'lockers', 'washroom', 'physio', 'recovery', 'wall-steel', 'wall-oxblood'].map(id => ({ id, enabled: true })) },
   logo_reel: {
     screens: { website: { on: true, clip: 'all', seconds: 15 }, employee: { on: true, clip: 'iron-lock', seconds: 10 }, member: { on: true, clip: 'rep-pulse', seconds: 8 } },
     dashboard: true, videos: [{ id: 'ember-aura', name: 'Ember Aura', enabled: true }, { id: 'iron-lock', name: 'Iron Lock', enabled: true }, { id: 'rep-pulse', name: 'Rep Pulse', enabled: true }] },
 };
 // AI concept photos of the studio (facilities only), in public/photos as <id>.webp and <id>-sm.webp.
-export const GYM_PHOTOS = { floor: 'Training floor', strength: 'Strength zone', functional: 'Functional zone', cardio: 'Cardio zone', machines: 'Machine zone', dumbbells: 'Free weights', barbell: 'Barbell close-up', mobility: 'Mobility corner', reception: 'Welcome desk', lockers: 'Lockers & changing', washroom: 'Washrooms', physio: 'Physio room', recovery: 'Refuel bar' };
+export const GYM_PHOTOS = { 'wall-bronze': 'Iron plates (wallpaper)', floor: 'Training floor', strength: 'Strength zone', functional: 'Functional zone', cardio: 'Cardio zone', machines: 'Machine zone', dumbbells: 'Free weights', barbell: 'Barbell close-up', mobility: 'Mobility corner', reception: 'Welcome desk', lockers: 'Lockers & changing', washroom: 'Washrooms', physio: 'Physio room', recovery: 'Refuel bar', 'wall-steel': 'Steel rig (wallpaper)', 'wall-oxblood': 'Wine-lit gym (wallpaper)' };
 // Each website page has its own photos, so no photo shows on two pages.
-export const PAGE_PHOTOS = { home: ['floor', 'barbell'], membership: ['strength', 'dumbbells', 'machines'], train: ['functional', 'cardio', 'mobility', 'physio'], visit: ['reception', 'lockers', 'washroom', 'recovery'] };
+export const PAGE_PHOTOS = { home: ['wall-bronze', 'floor', 'barbell'], membership: ['strength', 'dumbbells', 'machines'], train: ['functional', 'cardio', 'mobility', 'physio'], visit: ['reception', 'lockers', 'washroom', 'recovery'] };
 export const PAGE_NAMES = { home: 'Home', membership: 'Membership', train: 'Train', visit: 'Visit' };
 export const PHOTO_SITES = { website: 'Website', member: 'Member portal', dashboard: 'Employee dashboard' };
 export function photoReel(c) {

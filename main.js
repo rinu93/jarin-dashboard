@@ -2,7 +2,7 @@ import './styles.css';
 import { WEBSITE_URL } from './config.js';
 import { logoUrl, BRAND, MARK, LOCKUP, TAGLINE } from './brand.js';
 import { supabase, configured } from './supabase.js';
-import { MOTIONS, DAYPARTS, DEFAULT_MIXES, fromRow, configFromRow, playlist, createStage, readability, daypartNow } from './mixes.js';
+import { MOTIONS, DAYPARTS, DEFAULT_MIXES, fromRow, configFromRow, playlist, createStage, readability, daypartNow, mute } from './mixes.js';
 import { DEFAULT_CONTENT, contentFromRows, OFFER_KINDS, LOGO_VIDEOS, WEEK, INTRO_SCREENS, introFor, GYM_PHOTOS, PHOTO_SITES, photoReel, PAGE_PHOTOS, PAGE_NAMES } from './content.js';
 import { mountReel } from './reel.js';
 import { showLoader } from './loader.js';
@@ -856,7 +856,7 @@ function applyDashTheme() {
   }
   let c = document.getElementById('dashStage');
   if (!m) { for (const k of ['--accent', '--accent-2', '--accent-soft']) r.style.removeProperty(k); if (c) c.hidden = true; if (dashStage) dashStage.pause(); dashSig = ''; return; }
-  r.style.setProperty('--accent', m.a); r.style.setProperty('--accent-2', m.b); r.style.setProperty('--accent-soft', `color-mix(in srgb, ${m.a} 16%, #0B0908)`);
+  const ma = mute(m.a), mb = mute(m.b, { lo: .24, hi: .36 }); r.style.setProperty('--accent', ma); r.style.setProperty('--accent-2', mb); r.style.setProperty('--accent-soft', `color-mix(in srgb, ${ma} 14%, #050505)`);
   if (!c) { c = document.createElement('canvas'); c.id = 'dashStage'; c.setAttribute('aria-hidden', 'true'); document.body.prepend(c); dashStage = createStage(c, { reduced: reducedMotion, maxDpr: 1 }); }
   c.hidden = false; const sig = [m.id, m.a, m.b, m.c, m.motion, m.bpm].join('|');
   if (sig !== dashSig) { dashSig = sig; dashStage.setMix(m); dashStage.play(); }
@@ -870,7 +870,7 @@ function photosPanel() {
     <p class="meta" style="margin:0">Studio photos fill the background and change on their own. On the website each page rotates only its own photos, shown under each picture.${own ? '' : ' Only the owner can change these.'}</p>
     <div class="ph-ctl"><label class="lbl" for="phSecs">Change photo every</label><select id="phSecs" class="field-inline" data-act-change="phSecs" ${dis}>${[5, 8, 10, 15, 20, 30, 60].map(n => `<option value="${n}" ${n === r.seconds ? 'selected' : ''}>${n} seconds</option>`).join('')}</select>
       <div class="ph-sites">${Object.entries(PHOTO_SITES).map(([k, l]) => `<label class="switch"><input type="checkbox" data-act-change="phSite" data-site="${k}" ${r.sites[k] !== false ? 'checked' : ''} ${dis}><span>${esc(l)}</span></label>`).join('')}</div></div>
-    <div class="ph-grid">${r.photos.map((p, i) => `<figure class="ph ${p.enabled === false ? 'off' : ''}"><img src="/photos/${esc(p.id)}-sm.webp" alt="${esc(GYM_PHOTOS[p.id])}" loading="lazy"><figcaption><b>${esc(GYM_PHOTOS[p.id])}</b><span class="meta">Website: ${esc(PAGE_NAMES[Object.keys(PAGE_PHOTOS).find(k => PAGE_PHOTOS[k].includes(p.id))] || 'all pages')} page</span>
+    <div class="ph-grid">${r.photos.map((p, i) => `<figure class="ph ${p.enabled === false ? 'off' : ''}"><img src="/photos/${esc(p.id)}-sm.webp" alt="${esc(GYM_PHOTOS[p.id])}" loading="lazy"><figcaption><b>${esc(GYM_PHOTOS[p.id])}</b><span class="meta">${(k => k ? `Website: ${esc(PAGE_NAMES[k])} page` : 'Member portal and dashboard')(Object.keys(PAGE_PHOTOS).find(k => PAGE_PHOTOS[k].includes(p.id)))}</span>
       <span class="row-actions"><label class="switch"><input type="checkbox" data-act-change="phOn" data-id="${esc(p.id)}" ${p.enabled !== false ? 'checked' : ''} ${dis} aria-label="Show ${esc(GYM_PHOTOS[p.id])}"><span>${p.enabled !== false ? 'On' : 'Off'}</span></label>
       ${own ? `<button class="btn sm" data-act="phMove" data-id="${esc(p.id)}" data-v="-1" ${i === 0 ? 'disabled' : ''} aria-label="Show ${esc(GYM_PHOTOS[p.id])} earlier">↑</button><button class="btn sm" data-act="phMove" data-id="${esc(p.id)}" data-v="1" ${i === r.photos.length - 1 ? 'disabled' : ''} aria-label="Show ${esc(GYM_PHOTOS[p.id])} later">↓</button>` : ''}</span></figcaption></figure>`).join('')}</div>
     <p class="meta" style="margin:0">These are AI concept images of the facilities. Real photos of the studio can replace them later.</p></section>`;
