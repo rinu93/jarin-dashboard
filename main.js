@@ -897,16 +897,18 @@ function visualsPanels() {
 /* ======================================================================
    BUILDING LOAN TRACKER (owner only)
    Replicates the owner's "Loan vs Expense Tracker" workbook: loan summary, status overview,
-   account balances, monthly commitments and income, the expense log with a running loan
-   balance, and the workbook's dashboard (spend by status, accounts, payees, cash flow,
-   watch-outs). Data: build_settings + build_expenses.
+   monthly commitments and income, the expense log with a running loan balance, and the
+   workbook's dashboard (spend by status, payees, cash flow, watch-outs).
+   Expenses can be typed in here or uploaded from Excel; an upload adds and updates rows and
+   never deletes any. Data: build_settings + build_expenses.
    ====================================================================== */
 const B_STATUSES = ['Yet to Start', 'Material Booked', 'Material in Transit', 'Material Delivered', 'In Progress', 'Completed', 'On Hold'];
 const B_COLOR = { 'Yet to Start': '#8A9099', 'Material Booked': '#4A90D9', 'Material in Transit': '#9A7BD1', 'Material Delivered': '#2FA875', 'In Progress': '#D9A21B', 'Completed': '#4CC36A', 'On Hold': '#E0663F' };
-const B_DEFAULTS = { loan: { amount: 0, rate: 0.084, years: 30 }, accounts: [], commitments: [], income: [] };
+const B_DEFAULTS = { loan: { amount: 0, rate: 0.084, years: 30 }, commitments: [], income: [] };
 const inr = n => { const v = Math.round(Number(n || 0)); return (v < 0 ? '−₹' : '₹') + Math.abs(v).toLocaleString('en-IN'); };
 const inr2 = n => { const v = Number(n || 0); return (v < 0 ? '−₹' : '₹') + Math.abs(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
-const lakh = n => { const a = Math.abs(n), sg = n < 0 ? '−' : ''; if (a >= 1e7) return `${sg}₹${(a / 1e7).toFixed(2)} Cr`; if (a >= 1e5) return `${sg}₹${(a / 1e5).toFixed(2)} L`; return inr(n); };
+// Indian units: ₹80 Lakhs, ₹40.11 Lakhs, ₹1.39 Crore; small amounts stay in rupees.
+const lakh = n => { const a = Math.abs(Number(n || 0)), sg = n < 0 ? '−' : ''; const t = x => String(+x.toFixed(2)); if (a >= 1e7) return `${sg}₹${t(a / 1e7)} Crore`; if (a >= 1e5) { const v = t(a / 1e5); return `${sg}₹${v} ${v === '1' ? 'Lakh' : 'Lakhs'}`; } return inr(n); };
 const pctS = (x, d = 1) => (x * 100).toFixed(d) + '%';
 const pmt = (rate, n, pv) => rate === 0 ? pv / n : pv * rate / (1 - Math.pow(1 + rate, -n));
 const bDate = d => d ? fmtDate(d) : '—';
@@ -920,22 +922,16 @@ function buildModel() {
   const emi = loan.amount && loan.years ? pmt(Number(loan.rate) / 12, loan.years * 12, Number(loan.amount)) : 0;
   const interest = emi * loan.years * 12 - Number(loan.amount || 0);
   const byStatus = B_STATUSES.map(s => { const items = ex.filter(e => e.status === s); return { s, n: items.length, v: items.reduce((t, e) => t + e.amount, 0) }; });
-  const accounts = (st.accounts || []).map(a => { const deb = ex.filter(e => e.account === a.name).reduce((t, e) => t + e.amount, 0); const alloc = a.allocated === '' || a.allocated == null ? null : Number(a.allocated); return { name: a.name, alloc, deb, bal: alloc == null ? null : alloc - deb, used: alloc ? deb / alloc : null }; });
-  const allocTotal = accounts.reduce((t, a) => t + (a.alloc || 0), 0), debTotal = accounts.reduce((t, a) => t + a.deb, 0);
   const commitments = (st.commitments || []).filter(c => c.name), income = (st.income || []).filter(c => c.name);
   const commitTotal = commitments.reduce((t, c) => t + Number(c.amount || 0), 0), incomeTotal = income.reduce((t, c) => t + Number(c.amount || 0), 0);
   const constr = commitments.find(c => c.construction);
-  return { st, loan, ex, spent, emi, interest, byStatus, accounts, allocTotal, debTotal, unallocated: Number(loan.amount || 0) - allocTotal, noAccount: spent - debTotal,
-    commitments, income, commitTotal, incomeTotal, surplus: incomeTotal - commitTotal, ratio: incomeTotal ? commitTotal / incomeTotal : 0, constr, emiDiff: constr ? emi - Number(constr.amount || 0) : null,
+  return { st, loan, ex, spent, emi, interest, byStatus, commitments, income, commitTotal, incomeTotal, surplus: incomeTotal - commitTotal, ratio: incomeTotal ? commitTotal / incomeTotal : 0, constr, emiDiff: constr ? emi - Number(constr.amount || 0) : null,
     remaining: Number(loan.amount || 0) - spent, util: loan.amount ? spent / loan.amount : 0, open: ex.filter(e => e.status !== 'Completed').length };
 }
 const bChip = s => `<span class="bchip" style="--c:${B_COLOR[s] || '#8A9099'}">${esc(s || 'No status')}</span>`;
 function buildWatch(M) {
   const w = [];
-  if (M.remaining < 0) w.push(['bad', `Spending is ${inr(-M.remaining)} over the loan amount.`]);
-  M.accounts.filter(a => a.bal != null && a.bal < 0).forEach(a => w.push(['bad', `${a.name} is overdrawn by ${inr(-a.bal)}.`]));
-  if (M.noAccount > 0) w.push(['warn', `${inr(M.noAccount)} is paid but no account is selected.`]);
-  if (M.unallocated > 0) w.push(['info', `${inr(M.unallocated)} of the loan isn't allocated to an account yet.`]);
+  if (M.remaining < 0) w.push(['bad', `Spending is ${lakh(-M.remaining)} over the loan amount.`]);
   const noDate = M.ex.filter(e => e.amount > 0 && !e.paid_on); if (noDate.length) w.push(['warn', `${noDate.length} payment${noDate.length === 1 ? ' has' : 's have'} no paid date: ${noDate.map(e => e.name).join(', ')}.`]);
   const hold = M.ex.filter(e => e.status === 'On Hold'); if (hold.length) w.push(['warn', `${hold.length} item${hold.length === 1 ? ' is' : 's are'} on hold, worth ${lakh(hold.reduce((t, e) => t + e.amount, 0))}: ${hold.map(e => e.name).join(', ')}.`]);
   const doneNoEnd = M.ex.filter(e => e.status === 'Completed' && !e.work_end); if (doneNoEnd.length) w.push(['info', `${doneNoEnd.length} completed item${doneNoEnd.length === 1 ? ' has' : 's have'} no work end date.`]);
@@ -944,70 +940,60 @@ function buildWatch(M) {
   return w;
 }
 function vBuild() {
-  const M = buildModel(); const f = ui.bf || (ui.bf = { statuses: [], account: 'All', q: '', sort: null, dir: 1 });
-  const pass = (e, skipS, skipA) => (skipS || !f.statuses.length || f.statuses.includes(e.status)) && (skipA || f.account === 'All' || (f.account === '(none)' ? !e.account : e.account === f.account)) && (!f.q || `${e.name} ${e.paid_to || ''} ${e.account || ''} ${e.status} ${e.notes || ''}`.toLowerCase().includes(f.q.toLowerCase()));
-  const shown = M.ex.filter(e => pass(e)); const sum = a => a.reduce((t, e) => t + e.amount, 0);
+  const M = buildModel(); const f = ui.bf || (ui.bf = { statuses: [], q: '', sort: null, dir: 1 });
+  const pass = e => (!f.statuses.length || f.statuses.includes(e.status)) && (!f.q || `${e.name} ${e.paid_to || ''} ${e.status} ${e.notes || ''}`.toLowerCase().includes(f.q.toLowerCase()));
+  const shown = M.ex.filter(pass); const sum = a => a.reduce((t, e) => t + e.amount, 0);
   if (f.sort) { const k = f.sort; shown.sort((a, b) => { const x = a[k] ?? '', y = b[k] ?? ''; return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))) * f.dir; }); }
   const L = M.loan; const watch = buildWatch(M);
   const scale = Math.max(Number(L.amount || 0), M.spent, 1);
   const segs = M.byStatus.filter(x => x.v > 0);
   const stMax = Math.max(1, ...M.byStatus.map(x => x.v));
-  const payees = {}; M.ex.filter(e => pass(e)).forEach(e => { const k = e.paid_to || '(not set)'; payees[k] = (payees[k] || 0) + e.amount; });
+  const payees = {}; shown.forEach(e => { const k = e.paid_to || '(not set)'; payees[k] = (payees[k] || 0) + e.amount; });
   const payRows = Object.entries(payees).sort((a, b) => b[1] - a[1]).slice(0, 8); const payMax = Math.max(1, ...payRows.map(p => p[1]));
-  const months = {}; M.ex.filter(e => pass(e) && e.paid_on).forEach(e => { const k = String(e.paid_on).slice(0, 7); months[k] = (months[k] || 0) + e.amount; });
+  const months = {}; shown.filter(e => e.paid_on).forEach(e => { const k = String(e.paid_on).slice(0, 7); months[k] = (months[k] || 0) + e.amount; });
   const monRows = Object.entries(months).sort(); const monMax = Math.max(1, ...monRows.map(m => m[1]));
   const cashMax = Math.max(1, M.incomeTotal, M.commitTotal);
   const th = (k, l, num) => `<th class="${num ? 'num' : ''}"><button class="sortbtn" data-act="bSort" data-k="${k}" aria-label="Sort by ${esc(l)}">${esc(l)}${f.sort === k ? (f.dir > 0 ? ' ↑' : ' ↓') : ''}</button></th>`;
-  return header('Building loan', `Steel building construction · SBI home loan of ${esc(inr(L.amount))} at ${esc(pctS(Number(L.rate), 2))} for ${esc(L.years)} years · owner only`,
-    `<button class="btn" data-act="bSettings">Loan, accounts &amp; cash flow</button><button class="btn" data-act="bExport">Download Excel</button><button class="btn primary" data-act="bAdd">Add expense</button>`)
-  + `<div class="kpis">${kpi('Loan amount', esc(inr(L.amount)), esc(lakh(L.amount)) + ' sanctioned')}${kpi('Spent so far', esc(inr(M.spent)), esc(pctS(M.util)) + ' of the loan')}${kpi('Remaining balance', `<span class="${M.remaining < 0 ? 'negv' : 'pos'}">${esc(inr(M.remaining))}</span>`, esc(lakh(M.remaining)) + ' left to spend', { alert: M.remaining < 0 })}${kpi('Monthly EMI', esc(inr(M.emi)), 'interest over tenure ' + esc(lakh(M.interest)))}${kpi('Items tracked', String(M.ex.length), `${M.open} not yet completed`)}</div>
-  <section class="panel"><div class="panel-head"><h2>How much of the loan is spent</h2><span class="meta">${esc(inr(M.spent))} of ${esc(inr(L.amount))}</span></div>
-    <div class="bprog" role="img" aria-label="${esc(pctS(M.util))} of the loan spent">${segs.map(x => `<span style="width:${(x.v / scale * 100).toFixed(2)}%;background:${B_COLOR[x.s]}" title="${esc(x.s)}: ${esc(inr(x.v))}"></span>`).join('')}</div>
+  return header('Building loan', `Steel building construction · SBI home loan of ${esc(lakh(L.amount))} at ${esc(pctS(Number(L.rate), 2))} for ${esc(L.years)} years · owner only`,
+    `<button class="btn" data-act="bSettings">Loan &amp; cash flow</button><button class="btn" data-act="bUpload">Upload Excel</button><button class="btn" data-act="bExport">Download Excel</button><button class="btn primary" data-act="bAdd">Add expense</button><input type="file" id="bFile" accept=".xlsx" hidden>`)
+  + `<div class="kpis">${kpi('Loan amount', esc(lakh(L.amount)), 'sanctioned')}${kpi('Spent so far', esc(lakh(M.spent)), esc(pctS(M.util)) + ' of the loan')}${kpi('Remaining balance', `<span class="${M.remaining < 0 ? 'negv' : 'pos'}">${esc(lakh(M.remaining))}</span>`, 'left to spend', { alert: M.remaining < 0 })}${kpi('Monthly EMI', esc(inr(M.emi)), 'interest over tenure ' + esc(lakh(M.interest)))}${kpi('Items tracked', String(M.ex.length), `${M.open} not yet completed`)}</div>
+  <section class="panel"><div class="panel-head"><h2>How much of the loan is spent</h2><span class="meta">${esc(lakh(M.spent))} of ${esc(lakh(L.amount))}</span></div>
+    <div class="bprog" role="img" aria-label="${esc(pctS(M.util))} of the loan spent">${segs.map(x => `<span style="width:${(x.v / scale * 100).toFixed(2)}%;background:${B_COLOR[x.s]}" title="${esc(x.s)}: ${esc(lakh(x.v))}"></span>`).join('')}</div>
     <div class="legend">${segs.map(x => `<span><i style="background:${B_COLOR[x.s]}"></i>${esc(x.s)} ${esc(lakh(x.v))}</span>`).join('')}<span><i style="background:var(--surface-2);border:1px solid var(--line)"></i>Not spent ${esc(lakh(Math.max(0, M.remaining)))}</span></div></section>
   <div class="grid2">
     <section class="panel"><h2>Loan summary</h2><dl class="dl">
-      ${[['Loan amount', inr(L.amount)], ['Interest rate (p.a.)', pctS(Number(L.rate), 1)], ['Tenure', `${L.years} years`], ['Monthly EMI', inr2(M.emi)], ['Total interest over tenure', inr2(M.interest)], ['Total repayment over tenure', inr2(Number(L.amount || 0) + M.interest)], ['Interest as % of loan', pctS(L.amount ? M.interest / L.amount : 0)], ['Total spent', inr(M.spent)], ['Remaining loan balance', inr(M.remaining)], ['% of loan utilised', pctS(M.util)]].map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></section>
+      ${[['Loan amount', `${lakh(L.amount)} (${inr(L.amount)})`], ['Interest rate (p.a.)', pctS(Number(L.rate), 1)], ['Tenure', `${L.years} years`], ['Monthly EMI', inr2(M.emi)], ['Total interest over tenure', lakh(M.interest)], ['Total repayment over tenure', lakh(Number(L.amount || 0) + M.interest)], ['Interest as % of loan', pctS(L.amount ? M.interest / L.amount : 0)], ['Total spent', lakh(M.spent)], ['Remaining loan balance', lakh(M.remaining)], ['% of loan utilised', pctS(M.util)]].map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></section>
     <section class="panel"><div class="panel-head"><h2>Spend by status</h2><span class="meta">Tap a status to filter the log</span></div>
       <div class="breakdown">${M.byStatus.map(x => `<button class="srcbar bsrc ${f.statuses.includes(x.s) ? 'on' : ''}" data-act="bStatus" data-s="${esc(x.s)}" aria-pressed="${f.statuses.includes(x.s)}"><span>${esc(x.s)}</span><div class="progress"><i style="width:${(x.v / stMax * 100).toFixed(1)}%;background:${B_COLOR[x.s]}"></i></div><b>${x.n} · ${esc(lakh(x.v))}</b></button>`).join('')}</div>
-      <div class="meta">Total: ${M.ex.length} items · ${esc(inr(M.spent))}</div></section>
+      <div class="meta">Total: ${M.ex.length} items · ${esc(lakh(M.spent))}</div></section>
   </div>
-  <div class="grid2">
-    <section class="panel"><div class="panel-head"><h2>Account balances</h2><span class="meta">Where the loan money is held</span></div>
-      <div class="tbl-wrap"><table><thead><tr><th>Account</th><th class="num">Allocated</th><th class="num">Debited</th><th class="num">Balance</th><th class="num">Used</th></tr></thead><tbody>
-      ${M.accounts.map(a => `<tr class="${f.account === a.name ? 'sel' : ''}"><td><button class="linkbtn" data-act="bAccount" data-a="${esc(a.name)}">${esc(a.name)}</button><div class="progress thin"><i style="width:${a.used == null ? 0 : Math.min(100, a.used * 100).toFixed(1)}%;background:${a.bal != null && a.bal < 0 ? 'var(--bad)' : 'var(--accent)'}"></i></div></td><td class="num">${a.alloc == null ? '—' : esc(inr(a.alloc))}</td><td class="num">${esc(inr(a.deb))}</td><td class="num ${a.bal != null && a.bal < 0 ? 'negv' : ''}">${a.bal == null ? '—' : esc(inr(a.bal))}</td><td class="num">${a.used == null ? '—' : esc(pctS(a.used))}</td></tr>`).join('')}
-      <tr class="tot"><td>Total</td><td class="num">${esc(inr(M.allocTotal))}</td><td class="num">${esc(inr(M.debTotal))}</td><td class="num">${esc(inr(M.allocTotal - M.debTotal))}</td><td class="num">${M.allocTotal ? esc(pctS(M.debTotal / M.allocTotal)) : '—'}</td></tr></tbody></table></div>
-      <dl class="dl"><dt>Unallocated vs loan amount</dt><dd>${esc(inr(M.unallocated))}</dd><dt>Paid but no account selected</dt><dd class="${M.noAccount > 0 ? 'negv' : ''}">${esc(inr(M.noAccount))}</dd></dl></section>
-    <section class="panel"><div class="panel-head"><h2>Monthly cash flow</h2><span class="meta">Rent income against all loan EMIs</span></div>
-      <div class="cmp"><div class="cmp-row"><span>Income</span><div><div class="bar inc" style="width:${(M.incomeTotal / cashMax * 100).toFixed(1)}%"></div></div><b class="pos">${esc(inr(M.incomeTotal))}</b></div>
-        <div class="cmp-row"><span>Loan EMIs</span><div><div class="bar exp" style="width:${(M.commitTotal / cashMax * 100).toFixed(1)}%"></div></div><b>${esc(inr(M.commitTotal))}</b></div>
-        <div class="net"><span>Net monthly surplus · commitments are ${esc(pctS(M.ratio))} of income</span><b class="${M.surplus >= 0 ? 'pos' : 'negv'}">${esc(inr(M.surplus))}</b></div></div>
-      <div class="grid2 tight"><div><h3>Monthly loan commitments</h3><dl class="dl">${M.commitments.map(c => `<dt>${esc(c.name)}${c.construction ? ' <span class="chip neutral">construction</span>' : ''}</dt><dd>${esc(inr(c.amount))}</dd>`).join('')}<dt><b>Total commitment</b></dt><dd><b>${esc(inr(M.commitTotal))}</b></dd></dl></div>
-        <div><h3>Monthly income</h3><dl class="dl">${M.income.map(c => `<dt>${esc(c.name)}</dt><dd>${esc(inr(c.amount))}</dd>`).join('')}<dt><b>Total income</b></dt><dd><b>${esc(inr(M.incomeTotal))}</b></dd></dl></div></div></section>
-  </div>
+  <section class="panel"><div class="panel-head"><h2>Monthly cash flow</h2><span class="meta">Rent income against all loan EMIs</span></div>
+    <div class="cmp"><div class="cmp-row"><span>Income</span><div><div class="bar inc" style="width:${(M.incomeTotal / cashMax * 100).toFixed(1)}%"></div></div><b class="pos">${esc(inr(M.incomeTotal))}</b></div>
+      <div class="cmp-row"><span>Loan EMIs</span><div><div class="bar exp" style="width:${(M.commitTotal / cashMax * 100).toFixed(1)}%"></div></div><b>${esc(inr(M.commitTotal))}</b></div>
+      <div class="net"><span>Net monthly surplus · commitments are ${esc(pctS(M.ratio))} of income</span><b class="${M.surplus >= 0 ? 'pos' : 'negv'}">${esc(inr(M.surplus))}</b></div></div>
+    <div class="grid2 tight"><div><h3>Monthly loan commitments</h3><dl class="dl">${M.commitments.map(c => `<dt>${esc(c.name)}${c.construction ? ' <span class="chip neutral">construction</span>' : ''}</dt><dd>${esc(inr(c.amount))}</dd>`).join('')}<dt><b>Total commitment</b></dt><dd><b>${esc(inr(M.commitTotal))}</b></dd></dl></div>
+      <div><h3>Monthly income</h3><dl class="dl">${M.income.map(c => `<dt>${esc(c.name)}</dt><dd>${esc(inr(c.amount))}</dd>`).join('')}<dt><b>Total income</b></dt><dd><b>${esc(inr(M.incomeTotal))}</b></dd></dl></div></div></section>
   <div class="grid2">
     <section class="panel"><h2>Spend over time</h2>${monRows.length ? `<div class="breakdown">${monRows.map(([k, v]) => `<div class="srcbar"><span>${esc(fmtMonth(k))}</span><div class="progress"><i style="width:${(v / monMax * 100).toFixed(1)}%"></i></div><b>${esc(lakh(v))}</b></div>`).join('')}</div>` : '<div class="empty">No paid dates in the current selection.</div>'}</section>
     <section class="panel"><div class="panel-head"><h2>Paid to</h2><span class="meta">Top payees in the current selection</span></div>${payRows.length ? `<div class="breakdown">${payRows.map(([k, v]) => `<div class="srcbar"><span>${esc(k)}</span><div class="progress"><i style="width:${(v / payMax * 100).toFixed(1)}%"></i></div><b>${esc(lakh(v))}</b></div>`).join('')}</div>` : '<div class="empty">No payments in the current selection.</div>'}</section>
   </div>
   <section class="panel"><div class="panel-head"><h2>Watch-outs</h2><span class="meta">Checked automatically</span></div>${watch.length ? `<ul class="watch">${watch.map(([c, t]) => `<li class="${c}">${esc(t)}</li>`).join('')}</ul>` : '<div class="empty">Nothing needs attention.</div>'}</section>
-  <section class="panel"><div class="panel-head"><h2>Expense log</h2><span class="meta">${shown.length} of ${M.ex.length} · ${esc(inr(sum(shown)))}</span></div>
+  <section class="panel"><div class="panel-head"><h2>Expense log</h2><span class="meta">${shown.length} of ${M.ex.length} · ${esc(lakh(sum(shown)))}</span></div>
     <div class="bfilters"><div class="seg wrap" role="group" aria-label="Filter by status">${B_STATUSES.map(s => `<button data-act="bStatus" data-s="${esc(s)}" aria-pressed="${f.statuses.includes(s)}">${esc(s)}</button>`).join('')}</div>
-      <select class="field-inline" data-act-change="bAccountSel" aria-label="Filter by account"><option value="All">All accounts</option>${M.accounts.map(a => `<option ${f.account === a.name ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}<option value="(none)" ${f.account === '(none)' ? 'selected' : ''}>No account selected</option></select>
       <input type="search" id="bSearch" class="field-inline" placeholder="Search expenses" value="${esc(f.q)}" data-act-input="bSearch" aria-label="Search expenses">
-      ${f.statuses.length || f.account !== 'All' || f.q || f.sort ? '<button class="btn sm" data-act="bReset">Reset filters</button>' : ''}</div>
-    <div class="tbl-wrap"><table class="blog"><thead><tr>${th('name', 'Expense')}${th('amount', 'Paid amount', 1)}${th('paid_to', 'Paid to')}${th('account', 'Debited from')}${th('paid_on', 'Paid date')}${th('work_start', 'Work start')}${th('work_end', 'Work end')}${th('status', 'Status')}${th('balance', 'Remaining loan balance', 1)}<th>Notes</th><th></th></tr></thead><tbody>
-    ${shown.map(e => `<tr><td><b>${esc(e.name)}</b></td><td class="num">${esc(inr(e.amount))}</td><td>${esc(e.paid_to || '—')}</td><td>${esc(e.account || '—')}</td><td>${esc(bDate(e.paid_on))}</td><td>${esc(bDate(e.work_start))}</td><td>${esc(bDate(e.work_end))}</td><td>${bChip(e.status)}</td><td class="num ${e.balance < 0 ? 'negv' : ''}">${esc(inr(e.balance))}</td><td class="meta">${esc(e.notes || '')}</td>
+      ${f.statuses.length || f.q || f.sort ? '<button class="btn sm" data-act="bReset">Reset filters</button>' : ''}</div>
+    <div class="tbl-wrap"><table class="blog"><thead><tr>${th('name', 'Expense')}${th('amount', 'Paid amount', 1)}${th('paid_to', 'Paid to')}${th('paid_on', 'Paid date')}${th('work_start', 'Work start')}${th('work_end', 'Work end')}${th('status', 'Status')}${th('balance', 'Remaining loan balance', 1)}<th>Notes</th><th></th></tr></thead><tbody>
+    ${shown.map(e => `<tr><td><b>${esc(e.name)}</b></td><td class="num">${esc(inr(e.amount))}</td><td>${esc(e.paid_to || '—')}</td><td>${esc(bDate(e.paid_on))}</td><td>${esc(bDate(e.work_start))}</td><td>${esc(bDate(e.work_end))}</td><td>${bChip(e.status)}</td><td class="num ${e.balance < 0 ? 'negv' : ''}">${esc(lakh(e.balance))}</td><td class="meta">${esc(e.notes || '')}</td>
       <td><div class="row-actions"><button class="btn sm" data-act="bEdit" data-id="${e.id}">Edit</button><button class="btn sm" data-act="bDel" data-id="${e.id}" aria-label="Delete ${esc(e.name)}">Delete</button></div></td></tr>`).join('')}
-    </tbody></table>${shown.length ? '' : `<div class="empty">${M.ex.length ? 'No expenses match these filters.' : 'No expenses yet. Add the first one.'}</div>`}</div>
-    <div class="meta">Remaining loan balance is the running balance after each row, in the order expenses were entered.</div></section>
+    </tbody></table>${shown.length ? '' : `<div class="empty">${M.ex.length ? 'No expenses match these filters.' : 'No expenses yet. Add one, or upload your Excel.'}</div>`}</div>
+    <div class="meta">Remaining loan balance is the running balance after each row, in the order expenses were entered. Uploading Excel adds new rows and updates matching ones; it never deletes anything here.</div></section>
   <section class="panel"><h2>Status overview</h2><div class="tbl-wrap"><table><thead><tr><th>Status</th><th class="num">Items</th><th class="num">Paid amount</th></tr></thead><tbody>${M.byStatus.map(x => `<tr><td>${bChip(x.s)}</td><td class="num">${x.n}</td><td class="num">${esc(inr(x.v))}</td></tr>`).join('')}<tr class="tot"><td>Total</td><td class="num">${M.ex.length}</td><td class="num">${esc(inr(M.spent))}</td></tr></tbody></table></div></section>`;
 }
 function buildExpenseForm(e = {}) {
-  const M = buildModel();
   return fieldsHtml([
     { k: 'name', label: 'Expense name', req: true, full: true },
     { k: 'amount', label: 'Paid amount (₹)', type: 'number', req: true },
     { k: 'paid_to', label: 'Paid to' },
-    { k: 'account', label: 'Debited from', type: 'select', blank: '— No account —', options: M.accounts.map(a => a.name) },
     { k: 'status', label: 'Status', type: 'select', options: B_STATUSES, def: 'Yet to Start' },
     { k: 'paid_on', label: 'Paid date', type: 'date' },
     { k: 'work_start', label: 'Work start date', type: 'date' },
@@ -1015,66 +1001,148 @@ function buildExpenseForm(e = {}) {
     { k: 'notes', label: 'Notes', type: 'textarea', full: true },
   ], e);
 }
-const bClean = v => ({ name: String(v.name || '').trim(), amount: Number(v.amount || 0), paid_to: String(v.paid_to || '').trim() || null, account: v.account || null, status: v.status || 'Yet to Start', paid_on: v.paid_on || null, work_start: v.work_start || null, work_end: v.work_end || null, notes: String(v.notes || '').trim() || null });
+const bClean = v => ({ name: String(v.name || '').trim(), amount: Number(v.amount || 0), paid_to: String(v.paid_to || '').trim() || null, status: v.status || 'Yet to Start', paid_on: v.paid_on || null, work_start: v.work_start || null, work_end: v.work_end || null, notes: String(v.notes || '').trim() || null });
 function buildSettingsForm() {
   const st = buildModel().st; const L = { ...B_DEFAULTS.loan, ...st.loan };
-  const rows = (key, list, extra = 1, constr = false) => [...(list || []), ...Array.from({ length: extra }, () => ({}))].map((r, i) => `<div class="brow"><input name="${key}_name_${i}" value="${esc(r.name || '')}" placeholder="Name" aria-label="${key} name ${i + 1}"><input name="${key}_amt_${i}" type="number" min="0" step="any" value="${esc(r.amount ?? r.allocated ?? '')}" placeholder="₹" aria-label="${key} amount ${i + 1}">${constr ? `<label class="meta"><input type="radio" name="constr" value="${i}" ${r.construction ? 'checked' : ''}> construction loan</label>` : ''}</div>`).join('');
+  const rows = (key, list, extra = 1, constr = false) => [...(list || []), ...Array.from({ length: extra }, () => ({}))].map((r, i) => `<div class="brow"><input name="${key}_name_${i}" value="${esc(r.name || '')}" placeholder="Name" aria-label="${key} name ${i + 1}"><input name="${key}_amt_${i}" type="number" min="0" step="any" value="${esc(r.amount ?? '')}" placeholder="₹" aria-label="${key} amount ${i + 1}">${constr ? `<label class="meta"><input type="radio" name="constr" value="${i}" ${r.construction ? 'checked' : ''}> construction loan</label>` : ''}</div>`).join('');
   return fieldsHtml([
     { sec: 'Loan summary' },
-    { k: 'amount', label: 'Loan amount (₹)', type: 'number', req: true },
+    { k: 'lakhs', label: 'Loan amount (in lakhs)', type: 'number', step: '0.01', req: true, hint: 'For example 80 for ₹80 Lakhs' },
     { k: 'rate', label: 'Interest rate (% p.a.)', type: 'number', step: '0.01', req: true },
     { k: 'years', label: 'Tenure (years)', type: 'number', req: true },
-    { sec: 'Accounts holding the loan money · allocated amount' },
-    { html: rows('acc', (st.accounts || []).map(a => ({ name: a.name, amount: a.allocated })), 1) },
     { sec: 'Monthly loan commitments (EMIs)' },
     { html: rows('com', st.commitments, 1, true) },
     { sec: 'Monthly income' },
     { html: rows('inc', st.income, 1) },
-    { html: '<span class="hint">Leave a name empty to remove that row. Renaming an account does not change expenses already logged against the old name.</span>' },
-  ], { amount: L.amount, rate: +(Number(L.rate) * 100).toFixed(4), years: L.years });
+    { html: '<span class="hint">Leave a name empty to remove that row.</span>' },
+  ], { lakhs: +(Number(L.amount || 0) / 1e5).toFixed(2), rate: +(Number(L.rate) * 100).toFixed(4), years: L.years });
 }
-function readRows(v, key) { const out = []; for (let i = 0; i < 40; i++) { const n = String(v[`${key}_name_${i}`] ?? '').trim(); if (v[`${key}_name_${i}`] === undefined) break; if (n) out.push({ name: n, amount: Number(v[`${key}_amt_${i}`] || 0), i }); } return out; }
+function readRows(v, key) { const out = []; for (let i = 0; i < 40; i++) { if (v[`${key}_name_${i}`] === undefined) break; const n = String(v[`${key}_name_${i}`] ?? '').trim(); if (n) out.push({ name: n, amount: Number(v[`${key}_amt_${i}`] || 0), i }); } return out; }
+
+/* ---------- Excel download: same layout as the workbook, with live formulas ---------- */
 async function buildExport() {
   const M = buildModel(); const { default: ExcelJS } = await import('exceljs');
   const wb = new ExcelJS.Workbook(); wb.creator = BRAND; wb.created = new Date();
   const ws = wb.addWorksheet('Expense Tracker', { views: [{ showGridLines: false }] });
   const RS = '"₹"#,##,##0'; const H = { font: { bold: true, color: { argb: 'FFFFFFFF' } }, fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F3864' } } };
   const head = (cell, text) => { const c = ws.getCell(cell); c.value = text; c.font = { bold: true, size: 12, color: { argb: 'FF1F3864' } }; };
-  ws.getCell('B1').value = 'Steel Building Construction – Expense vs SBI Home Loan Tracker'; ws.getCell('B1').font = { bold: true, size: 15 };
-  ws.getCell('B2').value = `Exported from the JARIN dashboard on ${fmtDate(today())}. Formulas update as you edit.`;
+  const set = (ref, value, numFmt) => { const c = ws.getCell(ref); c.value = value; if (numFmt) c.numFmt = numFmt; };
+  set('B1', 'Steel Building Construction – Expense vs SBI Home Loan Tracker'); ws.getCell('B1').font = { bold: true, size: 15 };
+  set('B2', `Exported from the JARIN dashboard on ${fmtDate(today())}. Add rows to the Expense Log and upload this file back; nothing on the website is deleted.`);
   head('B3', 'Loan Summary'); head('E3', 'Status Overview'); head('I3', '1. Monthly Loan Commitments');
-  const n = M.ex.length, first = 24, last = Math.max(first, first + n - 1) + 20; const R = col => `${col}${first}:${col}${last}`;
+  const first = 16, last = first + M.ex.length + 49; const R = col => `${col}${first}:${col}${last}`;
   [['Loan Amount (₹)', Number(M.loan.amount), RS], ['Interest Rate (p.a.)', Number(M.loan.rate), '0.0%'], ['Tenure (Years)', Number(M.loan.years), '0" years"'], ['Monthly EMI (₹)', { formula: 'PMT(C5/12,C6*12,-C4)' }, RS + '.00'], ['Total Interest over Tenure (₹)', { formula: 'C7*C6*12-C4' }, RS + '.00'], ['Total Spent (₹)', { formula: `SUM(${R('C')})` }, RS], ['Remaining Loan Balance (₹)', { formula: 'C4-C9' }, RS], ['% of Loan Utilised', { formula: 'IF(C4=0,0,C9/C4)' }, '0.0%']]
-    .forEach(([l, v, f], i) => { ws.getCell(`B${4 + i}`).value = l; const c = ws.getCell(`C${4 + i}`); c.value = v; c.numFmt = f; });
+    .forEach(([l, v, f], i) => { set(`B${4 + i}`, l); set(`C${4 + i}`, v, f); });
   ['Status', 'Items', 'Paid Amount'].forEach((t, i) => Object.assign(ws.getCell(4, 5 + i), { value: t }, H));
-  B_STATUSES.forEach((s, i) => { const r = 5 + i; ws.getCell(`E${r}`).value = s; ws.getCell(`F${r}`).value = { formula: `COUNTIF(${R('I')},E${r})` }; Object.assign(ws.getCell(`G${r}`), { value: { formula: `SUMIFS(${R('C')},${R('I')},E${r})` }, numFmt: RS }); });
-  ws.getCell('E12').value = 'Total'; ws.getCell('F12').value = { formula: 'SUM(F5:F11)' }; Object.assign(ws.getCell('G12'), { value: { formula: 'SUM(G5:G11)' }, numFmt: RS });
-  const cRows = M.commitments.length ? M.commitments : [{ name: '', amount: 0 }]; let r = 4;
-  cRows.forEach(c => { ws.getCell(`I${r}`).value = c.name; Object.assign(ws.getCell(`J${r}`), { value: Number(c.amount || 0), numFmt: RS }); r++; });
-  ws.getCell(`I${r}`).value = 'Total Commitment'; Object.assign(ws.getCell(`J${r}`), { value: { formula: `SUM(J4:J${r - 1})` }, numFmt: RS }); r++;
+  B_STATUSES.forEach((s, i) => { const r = 5 + i; set(`E${r}`, s); set(`F${r}`, { formula: `COUNTIF(${R('H')},E${r})` }); set(`G${r}`, { formula: `SUMIFS(${R('C')},${R('H')},E${r})` }, RS); });
+  set('E12', 'Total'); set('F12', { formula: 'SUM(F5:F11)' }); set('G12', { formula: 'SUM(G5:G11)' }, RS);
+  let r = 4; const c0 = r;
+  M.commitments.forEach(c => { set(`I${r}`, c.name); set(`J${r}`, Number(c.amount || 0), RS); r++; });
+  set(`I${r}`, 'Total Commitment'); set(`J${r}`, { formula: `SUM(J${c0}:J${Math.max(c0, r - 1)})` }, RS); r++;
   head(`I${r}`, '2. Monthly Income'); r++; const i0 = r;
-  M.income.forEach(c => { ws.getCell(`I${r}`).value = c.name; Object.assign(ws.getCell(`J${r}`), { value: Number(c.amount || 0), numFmt: RS }); r++; });
-  ws.getCell(`I${r}`).value = 'Total Income'; Object.assign(ws.getCell(`J${r}`), { value: { formula: `SUM(J${i0}:J${Math.max(i0, r - 1)})` }, numFmt: RS });
-  head('B14', 'Account Balances - where the loan money is held');
-  ['Account', 'Allocated from Loan', 'Debited So Far', 'Balance in Account', '% Used'].forEach((t, i) => Object.assign(ws.getCell(15, 2 + i), { value: t }, H));
-  const accs = M.accounts.slice(0, 2); while (accs.length < 2) accs.push({ name: '', alloc: null });
-  accs.forEach((a, i) => { const rr = 16 + i; ws.getCell(`B${rr}`).value = a.name; Object.assign(ws.getCell(`C${rr}`), { value: a.alloc, numFmt: RS }); Object.assign(ws.getCell(`D${rr}`), { value: { formula: `SUMIFS(${R('C')},${R('E')},B${rr})` }, numFmt: RS }); Object.assign(ws.getCell(`E${rr}`), { value: { formula: `IF(C${rr}="","",C${rr}-D${rr})` }, numFmt: RS }); Object.assign(ws.getCell(`F${rr}`), { value: { formula: `IF(N(C${rr})=0,"",D${rr}/C${rr})` }, numFmt: '0.0%' }); });
-  ws.getCell('B18').value = 'Total'; Object.assign(ws.getCell('C18'), { value: { formula: 'SUM(C16:C17)' }, numFmt: RS }); Object.assign(ws.getCell('D18'), { value: { formula: 'SUM(D16:D17)' }, numFmt: RS }); Object.assign(ws.getCell('E18'), { value: { formula: 'C18-D18' }, numFmt: RS }); Object.assign(ws.getCell('F18'), { value: { formula: 'IF(N(C18)=0,"",D18/C18)' }, numFmt: '0.0%' });
-  ws.getCell('B19').value = 'Unallocated vs Loan Amount'; Object.assign(ws.getCell('C19'), { value: { formula: 'C4-C18' }, numFmt: RS });
-  ws.getCell('B20').value = 'Paid but no account selected'; Object.assign(ws.getCell('C20'), { value: { formula: 'C9-D18' }, numFmt: RS });
-  head('B22', 'Expense Log');
-  ['Expense Name', 'Paid Amount', 'Paid To', 'Debited From', 'Paid Date', 'Work Start Date', 'Work End Date', 'Status', 'Remaining Loan Balance', 'Notes'].forEach((t, i) => Object.assign(ws.getCell(23, 2 + i), { value: t }, H));
+  M.income.forEach(c => { set(`I${r}`, c.name); set(`J${r}`, Number(c.amount || 0), RS); r++; });
+  set(`I${r}`, 'Total Income'); set(`J${r}`, { formula: `SUM(J${i0}:J${Math.max(i0, r - 1)})` }, RS);
+  head('B14', 'Expense Log - type in the first empty row; upload the file to add it to the website');
+  ['Expense Name', 'Paid Amount', 'Paid To', 'Paid Date', 'Work Start Date', 'Work End Date', 'Status', 'Remaining Loan Balance', 'Notes'].forEach((t, i) => Object.assign(ws.getCell(15, 2 + i), { value: t }, H));
   const dt = d => d ? new Date(d + 'T00:00:00Z') : null;
   for (let k = 0; k <= last - first; k++) {
     const rr = first + k; const e = M.ex[k];
-    if (e) { ws.getCell(`B${rr}`).value = e.name; Object.assign(ws.getCell(`C${rr}`), { value: e.amount, numFmt: RS }); ws.getCell(`D${rr}`).value = e.paid_to; ws.getCell(`E${rr}`).value = e.account; ws.getCell(`I${rr}`).value = e.status; ws.getCell(`K${rr}`).value = e.notes; [['F', e.paid_on], ['G', e.work_start], ['H', e.work_end]].forEach(([c, d]) => { if (d) Object.assign(ws.getCell(`${c}${rr}`), { value: dt(d), numFmt: 'dd-mm-yyyy' }); }); }
-    Object.assign(ws.getCell(`J${rr}`), { value: { formula: `IF(B${rr}="","",$C$4-SUM($C$${first}:C${rr}))` }, numFmt: RS });
-    ws.getCell(`I${rr}`).dataValidation = { type: 'list', allowBlank: true, formulae: ['$E$5:$E$11'] };
-    ws.getCell(`E${rr}`).dataValidation = { type: 'list', allowBlank: true, formulae: ['$B$16:$B$17'] };
+    if (e) { set(`B${rr}`, e.name); set(`C${rr}`, e.amount, RS); set(`D${rr}`, e.paid_to); set(`H${rr}`, e.status); set(`J${rr}`, e.notes); [['E', e.paid_on], ['F', e.work_start], ['G', e.work_end]].forEach(([c, d]) => { if (d) set(`${c}${rr}`, dt(d), 'dd-mm-yyyy'); }); }
+    else { ['C'].forEach(c => { ws.getCell(`${c}${rr}`).numFmt = RS; }); ['E', 'F', 'G'].forEach(c => { ws.getCell(`${c}${rr}`).numFmt = 'dd-mm-yyyy'; }); }
+    set(`I${rr}`, { formula: `IF(B${rr}="","",$C$4-SUM($C$${first}:C${rr}))` }, RS);
+    ws.getCell(`H${rr}`).dataValidation = { type: 'list', allowBlank: true, formulae: ['$E$5:$E$11'] };
   }
-  ws.columns.forEach((c, i) => { c.width = [2, 34, 16, 18, 22, 13, 15, 15, 30, 22, 28][i] || 14; });
+  ws.columns.forEach((c, i) => { c.width = [2, 36, 16, 18, 13, 15, 15, 22, 22, 30][i] || 14; });
   const buf = await wb.xlsx.writeBuffer(); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   a.download = `Loan_vs_Expense_Tracker_${today()}.xlsx`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+/* ---------- Excel upload: every row in the file ends up on the website; nothing is deleted ---------- */
+// Reads the expense log from any sheet that has "Expense Name" and "Paid Amount" headings
+// (your original workbook or a downloaded copy). A row matches an existing expense when the
+// name, amount and paid date are the same: it is updated with what the file says (blank cells
+// never clear anything). Every other row is added. Expenses that are only on the website stay.
+const B_COLS = { name: ['expense name', 'expense'], amount: ['paid amount', 'amount'], paid_to: ['paid to'], paid_on: ['paid date'], work_start: ['work start date', 'work start'], work_end: ['work end date', 'work end'], status: ['status'], notes: ['notes'] };
+function cellVal(c) { let v = c && c.value; if (v && typeof v === 'object' && !(v instanceof Date)) { if ('result' in v) v = v.result; else if (v.richText) v = v.richText.map(t => t.text).join(''); else if ('text' in v) v = v.text; } return v; }
+function xlDate(v) {
+  if (v == null || v === '') return null;
+  if (v instanceof Date) return isNaN(v) ? null : v.toISOString().slice(0, 10);
+  if (typeof v === 'number') { const d = new Date(Math.round((v - 25569) * 864e5)); return isNaN(d) ? null : d.toISOString().slice(0, 10); }
+  const s = String(v).trim(); let m;
+  if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  if ((m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/))) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; }
+  return null;
+}
+const bKey = e => `${String(e.name || '').trim().toLowerCase()}|${Math.round(Number(e.amount || 0) * 100)}|${e.paid_on || ''}`;
+async function buildReadExcel(file) {
+  const { default: ExcelJS } = await import('exceljs');
+  const raw = await file.arrayBuffer(); let wb = new ExcelJS.Workbook();
+  try { await wb.xlsx.load(raw); }
+  catch (e) {   // some programs save Excel "tables" in a form the reader trips on; the cells are all we need
+    const { default: JSZip } = await import('jszip'); const zip = await JSZip.loadAsync(raw);
+    for (const f of Object.keys(zip.files)) {
+      if (/^xl\/worksheets\/sheet\d+\.xml$/.test(f)) zip.file(f, (await zip.file(f).async('string')).replace(/<tableParts\b[^>]*\/>/, '').replace(/<tableParts\b[^>]*>[\s\S]*?<\/tableParts>/, ''));
+      if (/^xl\/tables\//.test(f)) zip.remove(f);
+      if (/^xl\/worksheets\/_rels\//.test(f)) zip.file(f, (await zip.file(f).async('string')).replace(/<Relationship[^>]*relationships\/table"[^>]*\/>/g, ''));
+    }
+    wb = new ExcelJS.Workbook(); await wb.xlsx.load(await zip.generateAsync({ type: 'arraybuffer' }));
+  }
+  for (const ws of wb.worksheets) {
+    if (!ws) continue;
+    let hdr = null, map = null;
+    ws.eachRow((row, rn) => {
+      if (hdr) return;
+      const labels = {}; row.eachCell((c, cn) => { const t = String(cellVal(c) ?? '').trim().toLowerCase(); if (t) labels[t] = cn; });
+      if (labels['expense name'] && labels['paid amount']) { hdr = rn; map = Object.fromEntries(Object.entries(B_COLS).map(([k, names]) => [k, names.map(n => labels[n]).find(Boolean)])); }
+    });
+    if (!hdr) continue;
+    const out = []; const skipped = [];
+    for (let rn = hdr + 1; rn <= ws.rowCount; rn++) {
+      const row = ws.getRow(rn); const g = k => map[k] ? cellVal(row.getCell(map[k])) : null;
+      const name = String(g('name') ?? '').trim(); const amtRaw = g('amount');
+      if (!name && (amtRaw == null || amtRaw === '')) continue;
+      if (/^total$/i.test(name)) continue;
+      const amount = Number(String(amtRaw ?? 0).replace(/[^\d.-]/g, '')) || 0;
+      if (!name) { skipped.push(`Row ${rn}: amount ${inr(amount)} without an expense name`); continue; }
+      const st = String(g('status') ?? '').trim(); const status = B_STATUSES.find(s => s.toLowerCase() === st.toLowerCase()) || (st ? null : 'Yet to Start');
+      const notes = String(g('notes') ?? '').trim();
+      out.push({ row: rn, name, amount, paid_to: String(g('paid_to') ?? '').trim() || null, paid_on: xlDate(g('paid_on')), work_start: xlDate(g('work_start')), work_end: xlDate(g('work_end')), status: status || 'Yet to Start', notes: status ? (notes || null) : [notes, `Status in Excel: ${st}`].filter(Boolean).join(' · ') });
+    }
+    return { sheet: ws.name, rows: out, skipped };
+  }
+  throw new Error('No expense log found. The file needs a row with "Expense Name" and "Paid Amount" headings.');
+}
+function buildPlanImport(rows) {
+  const pool = {}; for (const e of ((S.build || {}).expenses || [])) (pool[bKey(e)] ||= []).push(e);
+  const add = [], update = [], same = [];
+  for (const r of rows) {
+    const ex = (pool[bKey(r)] || []).shift();
+    if (!ex) { add.push(r); continue; }
+    const patch = {}; for (const k of ['paid_to', 'work_start', 'work_end', 'status', 'notes']) { if (r[k] != null && r[k] !== '' && String(r[k]) !== String(ex[k] ?? '')) patch[k] = r[k]; }
+    if (Object.keys(patch).length) update.push({ id: ex.id, name: ex.name, patch }); else same.push(r);
+  }
+  return { add, update, same };
+}
+async function buildUpload(file) {
+  let res; try { res = await buildReadExcel(file); } catch (e) { toast(e.message || friendly(e)); return; }
+  const plan = buildPlanImport(res.rows); const total = res.rows.reduce((t, r) => t + r.amount, 0);
+  ui.bImport = plan;
+  const list = (a, f) => a.length ? `<ul class="imp">${a.slice(0, 12).map(f).join('')}${a.length > 12 ? `<li class="meta">and ${a.length - 12} more</li>` : ''}</ul>` : '';
+  openModal('Upload expenses from Excel', `<p>Found <b>${res.rows.length}</b> expense${res.rows.length === 1 ? '' : 's'} (${esc(lakh(total))}) on the sheet <b>${esc(res.sheet)}</b>.</p>
+    <div class="kpis imp-k">${kpi('New', String(plan.add.length), 'will be added')}${kpi('Changed', String(plan.update.length), 'will be updated')}${kpi('Already here', String(plan.same.length), 'no change')}</div>
+    ${list(plan.add, r => `<li><b>${esc(r.name)}</b> · ${esc(inr(r.amount))}${r.paid_on ? ' · ' + esc(fmtDate(r.paid_on)) : ''} · ${esc(r.status)}</li>`)}
+    ${plan.update.length ? `<p class="meta">Updated: ${plan.update.map(u => esc(u.name) + ' (' + esc(Object.keys(u.patch).join(', ').replace(/_/g, ' ')) + ')').join('; ')}</p>` : ''}
+    ${res.skipped.length ? `<p class="meta">Skipped: ${res.skipped.map(esc).join('; ')}</p>` : ''}
+    <p class="meta">Nothing already on the website is deleted. A row counts as the same expense when its name, amount and paid date match.</p>`,
+    { submit: () => buildApplyImport(), submitLabel: plan.add.length || plan.update.length ? `Add ${plan.add.length} and update ${plan.update.length}` : 'Close' });
+}
+function buildApplyImport() {
+  const plan = ui.bImport; ui.bImport = null; if (!plan || (!plan.add.length && !plan.update.length)) return;
+  const max = Math.max(0, ...((S.build || {}).expenses || []).map(e => Number(e.sort) || 0));
+  return mutate(async () => {
+    if (plan.add.length) await q(supabase.from('build_expenses').insert(plan.add.map((r, i) => ({ sort: max + 1 + i, name: r.name, amount: r.amount, paid_to: r.paid_to, paid_on: r.paid_on, work_start: r.work_start, work_end: r.work_end, status: r.status, notes: r.notes }))));
+    for (const u of plan.update) await q(supabase.from('build_expenses').update({ ...u.patch, updated_at: new Date().toISOString() }).eq('id', u.id));
+  }, `Excel uploaded: ${plan.add.length} added, ${plan.update.length} updated`);
 }
 
 /* ---------- WEBSITE CONTENT (owner + manager) ---------- */
@@ -1727,20 +1795,19 @@ const ACT = {
   bAdd: () => openModal('Add expense', buildExpenseForm(), { submit: v => { const r = bClean(v); if (!r.name) return toast('Enter an expense name.'); const max = Math.max(0, ...((S.build || {}).expenses || []).map(e => Number(e.sort) || 0)); return mutate(() => q(supabase.from('build_expenses').insert({ ...r, sort: max + 1 })), `${r.name} added`).then(ok => ok && closeModal()); }, submitLabel: 'Add expense' }),
   bEdit: d => { const e = ((S.build || {}).expenses || []).find(x => x.id === d.id); if (!e) return; openModal('Edit expense', buildExpenseForm(e), { submit: v => { const r = bClean(v); if (!r.name) return toast('Enter an expense name.'); return mutate(() => q(supabase.from('build_expenses').update({ ...r, updated_at: new Date().toISOString() }).eq('id', e.id)), 'Expense saved').then(ok => ok && closeModal()); } }); },
   bDel: d => { const e = ((S.build || {}).expenses || []).find(x => x.id === d.id); if (!e) return; openModal('Delete expense?', `<p>Delete <b>${esc(e.name)}</b> (${esc(inr(e.amount))})? The running loan balance below it will change.</p>`, { submit: () => mutate(() => q(supabase.from('build_expenses').delete().eq('id', e.id)), 'Expense deleted').then(ok => ok && closeModal()), submitLabel: 'Delete', danger: true }); },
-  bSettings: () => openModal('Loan, accounts & cash flow', buildSettingsForm(), { submit: v => {
+  bSettings: () => openModal('Loan & cash flow', buildSettingsForm(), { submit: v => {
     const constr = v.constr === undefined || v.constr === '' ? null : Number(v.constr);
-    const loan = { amount: Number(v.amount || 0), rate: Number(v.rate || 0) / 100, years: Number(v.years || 0) };
+    const loan = { amount: Math.round(Number(v.lakhs || 0) * 1e5), rate: Number(v.rate || 0) / 100, years: Number(v.years || 0) };
     if (!loan.amount || !loan.years) return toast('Enter the loan amount and tenure.');
-    const accounts = readRows(v, 'acc').map(r => ({ name: r.name, allocated: r.amount }));
     const commitments = readRows(v, 'com').map(r => ({ name: r.name, amount: r.amount, ...(r.i === constr ? { construction: true } : {}) }));
     const income = readRows(v, 'inc').map(r => ({ name: r.name, amount: r.amount }));
-    return mutate(() => q(supabase.from('build_settings').upsert([{ key: 'loan', value: loan }, { key: 'accounts', value: accounts }, { key: 'commitments', value: commitments }, { key: 'income', value: income }].map(x => ({ ...x, updated_at: new Date().toISOString() })))), 'Loan details saved').then(ok => ok && closeModal());
+    return mutate(() => q(supabase.from('build_settings').upsert([{ key: 'loan', value: loan }, { key: 'commitments', value: commitments }, { key: 'income', value: income }].map(x => ({ ...x, updated_at: new Date().toISOString() })))), 'Loan details saved');
   } }),
+  bUpload: () => $('#bFile')?.click(),
   bExport: () => buildExport().catch(e => toast(friendly(e))),
   bStatus: d => { const f = ui.bf; const i = f.statuses.indexOf(d.s); if (i < 0) f.statuses.push(d.s); else f.statuses.splice(i, 1); render(); },
-  bAccount: d => { ui.bf.account = ui.bf.account === d.a ? 'All' : d.a; render(); },
   bSort: d => { const f = ui.bf; if (f.sort === d.k) { if (f.dir > 0) f.dir = -1; else { f.sort = null; f.dir = 1; } } else { f.sort = d.k; f.dir = 1; } render(); },
-  bReset: () => { ui.bf = { statuses: [], account: 'All', q: '', sort: null, dir: 1 }; render(); },
+  bReset: () => { ui.bf = { statuses: [], q: '', sort: null, dir: 1 }; render(); },
   addMember: () => memberForm(), editMember: d => memberForm(d.id), renew: d => renewForm(d.id), addMemberOffer: d => memberOfferForm(d.id),
   withdrawOffer: d => mutate(() => q(supabase.from('member_offers').update({ status: 'withdrawn' }).eq('id', d.id)), 'Offer withdrawn'),
   addStaff: () => staffForm(), editStaff: d => staffForm(d.id), pay: d => payForm(d.id),
@@ -1814,9 +1881,9 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.actInput === 'bSearch') { ui.bf.q = e.target.value; render(); } });
 document.addEventListener('change', e => {
   if (e.target.id === 'restoreFile' && e.target.files[0]) { restoreRead(e.target.files[0]); return; }
+  if (e.target.id === 'bFile' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; buildUpload(f); return; }
   const el = e.target; const a = el.dataset && el.dataset.actChange;
   if (a === 'viewAs') { ui.as = el.value; render(); return; }
-  if (a === 'bAccountSel') { ui.bf.account = el.value; render(); return; }
   if (a === 'mixEnabled') { const on = el.checked; if (!on && allMixes().filter(m => m.enabled).length <= 1) { el.checked = true; toast('Keep at least one mix playing.'); return; } mutate(() => q(supabase.from('site_themes').update({ enabled: on }).eq('id', el.dataset.id)), on ? 'Mix is playing on the website' : 'Mix taken off the website'); return; }
   if (a === 'myTheme') { try { if (el.value) localStorage.setItem(dashKey(), el.value); else localStorage.removeItem(dashKey()); } catch (e) { /* ignore */ } applyDashTheme(); toast('Your dashboard theme is saved on this device'); return; }
   if (a === 'dashTheme') { setThemeCfg({ dashboard_theme: el.value }, 'Dashboard theme updated'); return; }
