@@ -839,7 +839,7 @@ end $$;
 -- =========================== v5 · WEBSITE CONTENT, RICHER OFFERS, MORE THEMES ===========================
 -- Website content the owner and manager can edit from the Employee Dashboard → Website content.
 create table if not exists public.site_content (
-  key        text primary key check (key in ('facts','fees','plans','benefits','services','terms','hours','logo_reel')),
+  key        text primary key check (key in ('facts','fees','plans','benefits','services','terms','hours','logo_reel','photo_reel')),
   value      jsonb not null,
   updated_at timestamptz not null default now(),
   updated_by uuid default auth.uid()
@@ -1141,3 +1141,11 @@ revoke all on function public.use_recovery_pin(text) from public, anon;
 grant execute on function public.set_recovery_pin(text), public.recovery_status(), public.use_recovery_pin(text) to authenticated;
 -- Data migrated by v7 on the live project: codes renumbered to JFS-M-/JFS-E-, owner unlinked from employee records,
 -- invoice numbers given to past payments. (On a fresh install there is no old data, so nothing to migrate.)
+
+
+-- =====================================================================
+-- v8 · owner-managed gym photo reel (site_content key 'photo_reel')
+-- =====================================================================
+alter table public.site_content drop constraint if exists site_content_key_check;
+alter table public.site_content add constraint site_content_key_check
+  check (key in ('facts','fees','plans','benefits','services','terms','hours','logo_reel','photo_reel'));
