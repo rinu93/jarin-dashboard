@@ -3,7 +3,7 @@
 // transition of their own: 'blur' (website and dashboard dock) or 'circle' (Member portal and the
 // dashboard menu), which opens the new photo from where the person tapped.
 // Shared by the website, the Member portal and the Employee Dashboard. Keep copies in sync.
-import { photoReel } from './content.js';
+import { photoReel, PORTRAIT_PHOTOS } from './content.js';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const ease = 'cubic-bezier(.16,1,.3,1)';
@@ -12,7 +12,9 @@ const CSS = `.bd{position:fixed;inset:0;z-index:-3;overflow:hidden;background:#0
 .bd img.on{opacity:1}
 .bd img.kb{animation:bd-kb var(--bd-s,12s) linear both}
 @keyframes bd-kb{from{transform:scale(1.08) translate3d(-1%,0,0)}to{transform:scale(1.16) translate3d(1%,-1%,0)}}
-.bd::after{content:"";position:absolute;inset:0;background:var(--bd-scrim,linear-gradient(90deg,rgba(11,9,8,.82),rgba(11,9,8,.5) 60%,rgba(11,9,8,.38)),linear-gradient(0deg,rgba(11,9,8,.7),transparent 45%))}
+.bd::after{content:"";position:absolute;inset:0;z-index:3;background:var(--bd-scrim,linear-gradient(90deg,rgba(11,9,8,.82),rgba(11,9,8,.5) 60%,rgba(11,9,8,.38)),linear-gradient(0deg,rgba(11,9,8,.7),transparent 45%))}
+@media (orientation:portrait){.bd img[data-v=""],.bd img[data-v="-sm"]{object-position:var(--bd-x,50%) 50%}
+  .bd img[data-id=exterior-blue]{--bd-x:52%}.bd img[data-id=floor]{--bd-x:58%}.bd img[data-id=strength]{--bd-x:50%}.bd img[data-id=barbell]{--bd-x:40%}.bd img[data-id=dumbbells]{--bd-x:62%}.bd img[data-id=cardio]{--bd-x:35%}.bd img[data-id=machines]{--bd-x:45%}.bd img[data-id=reception]{--bd-x:70%}}
 @media (prefers-reduced-motion: reduce){.bd img.kb{animation:none}}`;
 
 export function createBackdrop(site, { scrim } = {}) {
@@ -23,13 +25,17 @@ export function createBackdrop(site, { scrim } = {}) {
   document.body.prepend(el);
   const [a, b] = el.querySelectorAll('img');
   let front = a, back = b, list = [], all = [], subset = null, cur = null, timer = 0, secs = 10, on = true;
-  const small = () => innerWidth < 900;
-  const src = id => `/photos/${id}${small() ? '-sm' : ''}.webp`;
+  // Phones held upright get the tall version where one exists; sharp screens get full-size photos,
+  // and only small, low-resolution screens get the light 800px versions.
+  const variant = id => (innerHeight > innerWidth * 1.15 && PORTRAIT_PHOTOS.includes(id)) ? '-p' : (innerWidth < 900 && (devicePixelRatio || 1) < 1.5 ? '-sm' : '');
+  const src = id => `/photos/${id}${variant(id)}.webp`;
+  let rz = 0;
+  addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (cur && front.dataset.id === cur && front.dataset.v !== variant(cur)) { front.src = src(cur); front.dataset.v = variant(cur); } }, 250); });
 
   async function show(id, { mode = 'fade', x, y } = {}) {
     if (!id || id === cur || !on) return;
     cur = id; const img = back;
-    img.src = src(id); img.dataset.id = id;
+    img.src = src(id); img.dataset.id = id; img.dataset.v = variant(id);
     try { await img.decode(); } catch { /* still show it */ }
     if (cur !== id) return;                                 // a newer request won
     img.getAnimations().forEach(an => an.cancel());
