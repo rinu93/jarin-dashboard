@@ -22,7 +22,7 @@ export function createBackdrop(site, { scrim } = {}) {
   el.innerHTML = '<img alt="" decoding="async"><img alt="" decoding="async">';
   document.body.prepend(el);
   const [a, b] = el.querySelectorAll('img');
-  let front = a, back = b, list = [], cur = null, timer = 0, secs = 10, on = true;
+  let front = a, back = b, list = [], all = [], subset = null, cur = null, timer = 0, secs = 10, on = true;
   const small = () => innerWidth < 900;
   const src = id => `/photos/${id}${small() ? '-sm' : ''}.webp`;
 
@@ -48,14 +48,19 @@ export function createBackdrop(site, { scrim } = {}) {
   function next(opts) { if (!list.length) return; const i = list.indexOf(cur); show(list[(i + 1) % list.length], opts); }
   function setConfig(content) {
     const r = photoReel(content); secs = r.seconds; el.style.setProperty('--bd-s', (secs + 3) + 's');
-    list = r.photos.filter(p => p.enabled !== false).map(p => p.id);
+    all = r.photos.filter(p => p.enabled !== false).map(p => p.id);
+    list = pick();
     on = r.sites[site] !== false && list.length > 0;
     el.hidden = !on; document.documentElement.classList.toggle('has-bd', on);
     if (!on) { clearTimeout(timer); return; }
     if (!cur || !list.includes(cur)) { cur = null; show(list[0]); } else schedule();
   }
+  // A page can keep the rotation to its own photos. If the owner switched all of them off,
+  // the page falls back to the full set so it never goes blank.
+  function pick() { const own = subset ? subset.filter(id => all.includes(id)) : []; return own.length ? own : all; }
+  function useSet(ids, opts) { subset = ids; list = pick(); if (!on || !list.length) return; if (list.includes(cur)) { schedule(); return; } show(list[0], opts); }
   // Jump to a page's own photo (or the next one, if the owner switched that photo off).
   const go = (id, opts) => { if (list.includes(id)) show(id, opts); else next(opts); };
   document.addEventListener('visibilitychange', schedule);
-  return { setConfig, show, next, go, get enabled() { return on; } };
+  return { setConfig, show, next, go, useSet, get enabled() { return on; } };
 }
