@@ -240,10 +240,23 @@ export function createStage(canvas, opts = {}) {
 }
 
 /* ---------------- tint the page with a mix ---------------- */
+// Black Bronze look: a mix only nudges the accent. Its colour is pulled towards bronze and kept
+// low in saturation and brightness, so no theme can make the page bright.
+export function mute(hex, { s = 0.34, lo = 0.42, hi = 0.6 } = {}) {
+  const n = parseInt(String(hex).replace('#', ''), 16); if (isNaN(n)) return hex;
+  let r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b); let h = 0, sat = 0, l = (mx + mn) / 2;
+  if (mx !== mn) { const d = mx - mn; sat = l > .5 ? d / (2 - mx - mn) : d / (mx + mn); h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h /= 6; }
+  const bronzeH = 26 / 360; let dh = h - bronzeH; if (dh > .5) dh -= 1; if (dh < -.5) dh += 1; h = (bronzeH + dh * 0.3 + 1) % 1;
+  sat = Math.min(sat, s); l = Math.min(hi, Math.max(lo, l));
+  const q = l < .5 ? l * (1 + sat) : l + sat - l * sat, p = 2 * l - q;
+  const f = t => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < .5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+  return '#' + [f(h + 1 / 3), f(h), f(h - 1 / 3)].map(x => Math.round(x * 255).toString(16).padStart(2, '0')).join('');
+}
 export function applyMixVars(el, m) {
-  el.style.setProperty('--cu', m.a);
-  el.style.setProperty('--cu-deep', m.b);
-  el.style.setProperty('--glow', m.c);
-  el.style.setProperty('--cu-hi', lighten(m.a, 0.35));
+  el.style.setProperty('--cu', mute(m.a));
+  el.style.setProperty('--cu-deep', mute(m.b, { lo: .24, hi: .36 }));
+  el.style.setProperty('--glow', mute(m.c, { lo: .3, hi: .42 }));
+  el.style.setProperty('--cu-hi', mute(lighten(m.a, 0.35), { s: .3, lo: .7, hi: .8 }));
   el.style.setProperty('--beat', (60 / m.bpm).toFixed(3) + 's');
 }
