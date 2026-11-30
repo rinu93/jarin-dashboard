@@ -29,7 +29,7 @@ export function createBackdrop(site, { scrim } = {}) {
   async function show(id, { mode = 'fade', x, y } = {}) {
     if (!id || id === cur || !on) return;
     cur = id; const img = back;
-    img.src = src(id);
+    img.src = src(id); img.dataset.id = id;
     try { await img.decode(); } catch { /* still show it */ }
     if (cur !== id) return;                                 // a newer request won
     img.getAnimations().forEach(an => an.cancel());
