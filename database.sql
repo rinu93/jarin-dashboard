@@ -792,12 +792,12 @@ create table if not exists public.site_theme_config (
   updated_at       timestamptz not null default now()
 );
 insert into public.site_themes (id, name, tagline, color_a, color_b, color_c, motion, bpm, daypart, sort, builtin) values
-  ('beast-mode',      'Beast Mode',      'Heavy compound lifts. Copper heat.',      '#E8A272', '#B86B3C', '#FF7A33', 'ember',  138, 'evening', 1, true),
-  ('cardio-rush',     'Cardio Rush',     'Intervals, sprints and a racing heart.',  '#FF8A8A', '#C2334A', '#FF3D6E', 'pulse',  165, 'morning', 2, true),
-  ('sunrise-session', 'Sunrise Session', 'First light, first rep.',                 '#FFC56B', '#D9822B', '#FF9A5B', 'aurora', 108, 'morning', 3, true),
-  ('zen-stretch',     'Zen Stretch',     'Mobility, breath and recovery.',          '#7FE0C8', '#2F8F7E', '#8FD3FF', 'flow',    72, 'midday',  4, true),
-  ('iron-steel',      'Iron & Steel',    'Cold steel, clean form.',                 '#9CC4FF', '#4A6FA5', '#D6E6FF', 'pulse',  120, 'midday',  5, true),
-  ('night-grind',     'Night Grind',     'After hours. Neon on the floor.',         '#B9A0FF', '#6A4FD8', '#FF6BD6', 'grid',   128, 'night',   6, true)
+  ('beast-mode',      'Beast Mode',      'Heavy compound lifts. Copper heat.',      '#C6764A', '#7A3A1C', '#E39A6A', 'ember',  138, 'evening', 1, true),
+  ('cardio-rush',     'Cardio Rush',     'Intervals, sprints and a racing heart.',  '#C8633F', '#6E2414', '#DE8558', 'pulse',  165, 'morning', 2, true),
+  ('sunrise-session', 'Sunrise Session', 'First light, first rep.',                 '#C9974F', '#7A5424', '#E2B877', 'aurora', 108, 'morning', 3, true),
+  ('zen-stretch',     'Zen Stretch',     'Mobility, breath and recovery.',          '#93A89E', '#3F524B', '#B9C6BE', 'flow',    72, 'midday',  4, true),
+  ('iron-steel',      'Iron & Steel',    'Cold steel, clean form.',                 '#A9A49E', '#4A4744', '#D0CAC3', 'pulse',  120, 'midday',  5, true),
+  ('night-grind',     'Night Grind',     'After hours. Lights low, iron loud.',         '#BE6C56', '#4E1B14', '#CC8068', 'grid',   128, 'night',   6, true)
 on conflict (id) do nothing;
 insert into public.site_theme_config (id) values (1) on conflict (id) do nothing;
 
@@ -895,10 +895,10 @@ create policy themes_manager_write on public.site_themes for all to authenticate
 drop policy if exists theme_config_write on public.site_theme_config;
 create policy theme_config_write on public.site_theme_config for update to authenticated using (public.is_manager()) with check (public.is_manager());
 insert into public.site_themes (id, name, tagline, color_a, color_b, color_c, motion, bpm, daypart, sort, builtin) values
-  ('hiit-blast',   'HIIT Blast',   'Forty seconds on, twenty off. Go.',  '#D4FF4F', '#6E8F00', '#FFE14D', 'bolt',   175, 'morning', 7,  true),
-  ('yoga-flow',    'Yoga Flow',    'Breathe in, lengthen, breathe out.', '#F3B6D8', '#8E5BA8', '#9EE6D8', 'breath',  56, 'morning', 8,  true),
-  ('silver-aura',  'Silver Aura',  'Calm mind. Instinct takes over.',    '#CFE3FF', '#6F86B8', '#F2F6FF', 'aura',    96, 'night',   9,  true),
-  ('golden-surge', 'Golden Surge', 'Power up past your limit.',          '#FFD54A', '#C7861A', '#FFF1A8', 'aura',   150, 'evening', 10, true)
+  ('hiit-blast',   'HIIT Blast',   'Forty seconds on, twenty off. Go.',  '#D27D42', '#7C3A14', '#EAA169', 'bolt',   175, 'morning', 7,  true),
+  ('yoga-flow',    'Yoga Flow',    'Breathe in, lengthen, breathe out.', '#C9A18A', '#6E5446', '#E2C7B6', 'breath',  56, 'morning', 8,  true),
+  ('silver-aura',  'Silver Aura',  'Calm mind. Instinct takes over.',    '#BDB6AE', '#5C5650', '#E4DED7', 'aura',    96, 'night',   9,  true),
+  ('golden-surge', 'Golden Surge', 'Power up past your limit.',          '#C8A24F', '#6F5420', '#E6CB86', 'aura',   150, 'evening', 10, true)
 on conflict (id) do nothing;
 
 do $$ declare t text; begin
@@ -1185,3 +1185,335 @@ drop policy if exists build_expenses_owner on public.build_expenses;
 create policy build_expenses_owner on public.build_expenses for all to authenticated using (public.is_owner()) with check (public.is_owner());
 revoke all on public.build_settings, public.build_expenses from anon;
 grant select, insert, update, delete on public.build_settings, public.build_expenses to authenticated;
+
+-- =====================================================================
+-- v10 · Hiring (ATS): job posts, applicants, pipeline, notes and a talent database
+-- Jobs marked Open are public on the website. Everything else is for the owner and
+-- managers only. Applicants apply through apply_for_job() and check their status with
+-- candidate_portal(), using an access code a manager creates for them.
+-- =====================================================================
+create table if not exists public.jobs (
+  id               uuid primary key default gen_random_uuid(),
+  title            text not null check (char_length(title) between 2 and 120),
+  department       text check (department is null or char_length(department) <= 80),
+  employment_type  text not null default 'Full-time' check (employment_type in ('Full-time','Part-time','Contract','Freelance','Internship')),
+  openings         integer not null default 1 check (openings between 0 and 50),
+  location         text not null default 'JARIN Fitness Studio, Thuckalay' check (char_length(location) <= 160),
+  shift            text check (shift is null or char_length(shift) <= 160),
+  salary           text check (salary is null or char_length(salary) <= 120),
+  summary          text check (summary is null or char_length(summary) <= 1200),
+  responsibilities text[] not null default '{}',
+  requirements     text[] not null default '{}',
+  perks            text[] not null default '{}',
+  status           text not null default 'Open' check (status in ('Open','Paused','Closed')),
+  sort             integer not null default 0,
+  created_by       uuid default auth.uid(),
+  created_at       timestamptz not null default now(),
+  updated_at       timestamptz not null default now()
+);
+create index if not exists jobs_sort_idx on public.jobs (status, sort, created_at);
+
+create table if not exists public.job_comments (
+  id          uuid primary key default gen_random_uuid(),
+  job_id      uuid not null references public.jobs(id) on delete cascade,
+  body        text not null check (char_length(body) between 1 and 2000),
+  author      uuid default auth.uid(),
+  author_name text,
+  created_at  timestamptz not null default now()
+);
+create index if not exists job_comments_job_idx on public.job_comments (job_id, created_at);
+
+create sequence if not exists public.candidate_code_seq;
+create sequence if not exists public.application_code_seq;
+
+create table if not exists public.candidates (
+  id                 uuid primary key default gen_random_uuid(),
+  code               text unique,
+  name               text not null check (char_length(name) between 1 and 100),
+  phone              text not null check (char_length(phone) between 6 and 30),
+  phone_key          text generated always as (right(regexp_replace(phone, '\D', '', 'g'), 10)) stored,
+  email              text check (email is null or char_length(email) <= 200),
+  city               text check (city is null or char_length(city) <= 100),
+  experience_years   numeric(4,1) check (experience_years is null or experience_years between 0 and 60),
+  present_role       text check (present_role is null or char_length(present_role) <= 120),
+  qualifications     text check (qualifications is null or char_length(qualifications) <= 1000),
+  links              text check (links is null or char_length(links) <= 500),
+  about              text check (about is null or char_length(about) <= 2000),
+  resume_path        text check (resume_path is null or char_length(resume_path) <= 300),
+  keep_on_file       boolean not null default true,
+  source             text not null default 'Website' check (source in ('Website','Walk-in','Referral','Phone','WhatsApp','Social media','Other')),
+  rating             integer check (rating is null or rating between 0 and 5),
+  tags               text[] not null default '{}',
+  notes              text check (notes is null or char_length(notes) <= 4000),
+  portal_pin_hash    text,
+  portal_pin_set_at  timestamptz,
+  portal_fails       integer not null default 0,
+  portal_locked_until timestamptz,
+  portal_last_login  timestamptz,
+  created_at         timestamptz not null default now(),
+  updated_at         timestamptz not null default now()
+);
+create unique index if not exists candidates_phone_key on public.candidates (phone_key);
+create index if not exists candidates_created_idx on public.candidates (created_at desc);
+
+create table if not exists public.applications (
+  id              uuid primary key default gen_random_uuid(),
+  code            text unique,
+  job_id          uuid references public.jobs(id) on delete set null,
+  job_title       text not null default 'Talent pool',
+  candidate_id    uuid not null references public.candidates(id) on delete cascade,
+  status          text not null default 'New' check (status in ('New','Screening','Interview','Offer','Hired','On hold','Rejected','Withdrawn')),
+  cover_note      text check (cover_note is null or char_length(cover_note) <= 2000),
+  interview_at    timestamptz,
+  interview_place text check (interview_place is null or char_length(interview_place) <= 200),
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
+);
+create index if not exists applications_job_idx on public.applications (job_id, status);
+create index if not exists applications_candidate_idx on public.applications (candidate_id);
+create index if not exists applications_created_idx on public.applications (created_at desc);
+
+create table if not exists public.application_events (
+  id                   uuid primary key default gen_random_uuid(),
+  application_id       uuid references public.applications(id) on delete cascade,
+  candidate_id         uuid not null references public.candidates(id) on delete cascade,
+  kind                 text not null check (kind in ('applied','note','status','message','invite','credentials')),
+  body                 text check (body is null or char_length(body) <= 4000),
+  visible_to_candidate boolean not null default false,
+  author               uuid default auth.uid(),
+  author_name          text,
+  created_at           timestamptz not null default now()
+);
+create index if not exists application_events_cand_idx on public.application_events (candidate_id, created_at desc);
+
+-- codes, timestamps and who wrote what
+create or replace function public.hire_stamp() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'UPDATE' then new.updated_at := now(); end if;
+  if tg_table_name = 'candidates' then
+    if tg_op = 'INSERT' and (new.code is null or trim(new.code) = '') then new.code := 'JFS-C-' || lpad(nextval('public.candidate_code_seq')::text, 4, '0'); end if;
+    if tg_op = 'UPDATE' then new.code := old.code; end if;
+  elsif tg_table_name = 'applications' then
+    if tg_op = 'INSERT' and (new.code is null or trim(new.code) = '') then new.code := 'JFS-A-' || lpad(nextval('public.application_code_seq')::text, 4, '0'); end if;
+    if tg_op = 'UPDATE' then new.code := old.code; end if;
+  end if;
+  return new;
+end $$;
+create or replace function public.hire_author() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null and coalesce(current_setting('jfs.restoring', true), '') <> 'on' then
+    new.author := auth.uid();
+    new.author_name := coalesce((select nullif(full_name, '') from public.profiles where id = auth.uid()), 'Staff');
+  end if;
+  return new;
+end $$;
+-- a status change by staff is written to the timeline automatically
+create or replace function public.hire_status_log() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.status is distinct from old.status then
+    insert into public.application_events (application_id, candidate_id, kind, body)
+    values (new.id, new.candidate_id, 'status', old.status || ' → ' || new.status);
+  end if;
+  return new;
+end $$;
+drop trigger if exists jobs_stamp on public.jobs;
+create trigger jobs_stamp before update on public.jobs for each row execute function public.hire_stamp();
+drop trigger if exists candidates_stamp on public.candidates;
+create trigger candidates_stamp before insert or update on public.candidates for each row execute function public.hire_stamp();
+drop trigger if exists applications_stamp on public.applications;
+create trigger applications_stamp before insert or update on public.applications for each row execute function public.hire_stamp();
+drop trigger if exists applications_status_log on public.applications;
+create trigger applications_status_log after update of status on public.applications for each row execute function public.hire_status_log();
+drop trigger if exists job_comments_author on public.job_comments;
+create trigger job_comments_author before insert on public.job_comments for each row execute function public.hire_author();
+drop trigger if exists application_events_author on public.application_events;
+create trigger application_events_author before insert on public.application_events for each row execute function public.hire_author();
+
+alter table public.jobs enable row level security;
+alter table public.job_comments enable row level security;
+alter table public.candidates enable row level security;
+alter table public.applications enable row level security;
+alter table public.application_events enable row level security;
+drop policy if exists jobs_public_read on public.jobs;
+create policy jobs_public_read on public.jobs for select to anon, authenticated using (status = 'Open' or public.is_manager());
+drop policy if exists jobs_manager_write on public.jobs;
+create policy jobs_manager_write on public.jobs for all to authenticated using (public.is_manager()) with check (public.is_manager());
+drop policy if exists job_comments_manager on public.job_comments;
+create policy job_comments_manager on public.job_comments for all to authenticated using (public.is_manager()) with check (public.is_manager());
+drop policy if exists candidates_manager on public.candidates;
+create policy candidates_manager on public.candidates for all to authenticated using (public.is_manager()) with check (public.is_manager());
+drop policy if exists applications_manager on public.applications;
+create policy applications_manager on public.applications for all to authenticated using (public.is_manager()) with check (public.is_manager());
+drop policy if exists application_events_manager on public.application_events;
+create policy application_events_manager on public.application_events for all to authenticated using (public.is_manager()) with check (public.is_manager());
+revoke all on public.jobs, public.job_comments, public.candidates, public.applications, public.application_events from anon;
+grant select on public.jobs to anon;
+grant select, insert, update, delete on public.jobs, public.job_comments, public.candidates, public.applications, public.application_events to authenticated;
+-- the access-code hash never leaves the database, even for managers: they can read every other column
+revoke select on public.candidates from authenticated;
+grant select (id, code, name, phone, phone_key, email, city, experience_years, present_role, qualifications, links, about, resume_path, keep_on_file,
+              source, rating, tags, notes, portal_pin_set_at, portal_fails, portal_locked_until, portal_last_login, created_at, updated_at) on public.candidates to authenticated;
+
+-- Public: apply for a job (or join the talent pool when p_job is null). The same phone number
+-- always maps to one candidate, so repeat applicants build one history.
+create or replace function public.apply_for_job(
+  p_job uuid, p_name text, p_phone text, p_email text default null, p_city text default null,
+  p_experience numeric default null, p_current_role text default null, p_qualifications text default null,
+  p_links text default null, p_about text default null, p_resume_path text default null, p_keep boolean default true)
+returns json language plpgsql security definer set search_path = public as $$
+declare j public.jobs; c public.candidates; a public.applications; k text;
+begin
+  p_name := nullif(trim(p_name), ''); p_phone := nullif(trim(p_phone), '');
+  if p_name is null or char_length(p_name) > 100 then return json_build_object('ok', false, 'reason', 'name'); end if;
+  if p_phone is null or char_length(regexp_replace(p_phone, '\D', '', 'g')) < 8 or char_length(p_phone) > 30 then return json_build_object('ok', false, 'reason', 'phone'); end if;
+  if p_resume_path is not null and p_resume_path !~ '^incoming/[0-9a-f-]{36}\.(pdf|doc|docx|jpg|jpeg|png)$' then p_resume_path := null; end if;
+  if p_job is not null then
+    select * into j from public.jobs where id = p_job and status = 'Open';
+    if not found then return json_build_object('ok', false, 'reason', 'closed'); end if;
+  end if;
+  -- simple flood guard
+  if (select count(*) from public.applications where created_at > now() - interval '1 hour') > 120 then return json_build_object('ok', false, 'reason', 'busy'); end if;
+  k := right(regexp_replace(p_phone, '\D', '', 'g'), 10);
+  select * into c from public.candidates where phone_key = k;
+  if found then
+    if (select count(*) from public.applications where candidate_id = c.id and created_at > now() - interval '1 day') >= 6 then return json_build_object('ok', false, 'reason', 'busy'); end if;
+    update public.candidates set
+      name = left(p_name, 100), email = coalesce(nullif(trim(p_email), ''), email), city = coalesce(nullif(trim(p_city), ''), city),
+      experience_years = coalesce(p_experience, experience_years), present_role = coalesce(nullif(trim(p_current_role), ''), present_role),
+      qualifications = coalesce(nullif(left(trim(p_qualifications), 1000), ''), qualifications), links = coalesce(nullif(left(trim(p_links), 500), ''), links),
+      about = coalesce(nullif(left(trim(p_about), 2000), ''), about), resume_path = coalesce(p_resume_path, resume_path), keep_on_file = coalesce(p_keep, keep_on_file)
+    where id = c.id returning * into c;
+  else
+    insert into public.candidates (name, phone, email, city, experience_years, present_role, qualifications, links, about, resume_path, keep_on_file)
+    values (left(p_name, 100), left(p_phone, 30), nullif(left(trim(p_email), 200), ''), nullif(left(trim(p_city), 100), ''),
+            case when p_experience between 0 and 60 then p_experience end, nullif(left(trim(p_current_role), 120), ''),
+            nullif(left(trim(p_qualifications), 1000), ''), nullif(left(trim(p_links), 500), ''), nullif(left(trim(p_about), 2000), ''),
+            p_resume_path, coalesce(p_keep, true))
+    returning * into c;
+  end if;
+  -- one open application per job: applying again updates it instead of duplicating
+  select * into a from public.applications where candidate_id = c.id and job_id is not distinct from p_job and status not in ('Hired','Rejected','Withdrawn') limit 1;
+  if not found then
+    insert into public.applications (job_id, job_title, candidate_id, cover_note)
+    values (p_job, coalesce(j.title, 'Talent pool'), c.id, nullif(left(trim(p_about), 2000), '')) returning * into a;
+    insert into public.application_events (application_id, candidate_id, kind, body) values (a.id, c.id, 'applied', 'Applied on the website' || case when p_resume_path is not null then ' with a CV' else '' end);
+  else
+    insert into public.application_events (application_id, candidate_id, kind, body) values (a.id, c.id, 'applied', 'Sent an updated application on the website');
+  end if;
+  return json_build_object('ok', true, 'application', a.code, 'candidate', c.code, 'job', a.job_title);
+end $$;
+revoke all on function public.apply_for_job(uuid, text, text, text, text, numeric, text, text, text, text, text, boolean) from public;
+grant execute on function public.apply_for_job(uuid, text, text, text, text, numeric, text, text, text, text, text, boolean) to anon, authenticated;
+
+-- Managers: create (or replace) an applicant's access code. Returned once; only a hash is stored.
+create or replace function public.candidate_issue_code(p_candidate uuid) returns json
+language plpgsql security definer set search_path = public as $$
+declare pin text; c public.candidates;
+begin
+  if not public.is_manager() then return json_build_object('ok', false, 'reason', 'not_allowed'); end if;
+  select * into c from public.candidates where id = p_candidate;
+  if not found then return json_build_object('ok', false, 'reason', 'not_found'); end if;
+  pin := lpad((floor(random() * 1000000))::int::text, 6, '0');
+  update public.candidates set portal_pin_hash = extensions.crypt(pin, extensions.gen_salt('bf', 10)), portal_pin_set_at = now(), portal_fails = 0, portal_locked_until = null where id = c.id;
+  insert into public.application_events (candidate_id, kind, body) values (c.id, 'credentials', 'Status-page access code created');
+  return json_build_object('ok', true, 'code', c.code, 'pin', pin);
+end $$;
+revoke all on function public.candidate_issue_code(uuid) from public, anon;
+grant execute on function public.candidate_issue_code(uuid) to authenticated;
+
+-- Public: an applicant checks their status with their candidate or application ID and access code.
+create or replace function public.candidate_portal(p_id text, p_pin text) returns json
+language plpgsql security definer set search_path = public as $$
+declare c public.candidates; v text := upper(trim(coalesce(p_id, '')));
+begin
+  if v like 'JFS-A-%' then select cd.* into c from public.candidates cd join public.applications ap on ap.candidate_id = cd.id where upper(ap.code) = v;
+  else select * into c from public.candidates where upper(code) = v; end if;
+  if not found or c.portal_pin_hash is null then perform pg_sleep(0.4); return json_build_object('ok', false, 'reason', 'wrong'); end if;
+  if c.portal_locked_until is not null and c.portal_locked_until > now() then return json_build_object('ok', false, 'reason', 'locked'); end if;
+  if extensions.crypt(coalesce(p_pin, ''), c.portal_pin_hash) <> c.portal_pin_hash then
+    update public.candidates set portal_fails = case when portal_fails + 1 >= 5 then 0 else portal_fails + 1 end,
+      portal_locked_until = case when portal_fails + 1 >= 5 then now() + interval '15 minutes' end where id = c.id;
+    return json_build_object('ok', false, 'reason', 'wrong');
+  end if;
+  update public.candidates set portal_fails = 0, portal_locked_until = null, portal_last_login = now() where id = c.id;
+  return json_build_object('ok', true, 'name', c.name, 'code', c.code,
+    'applications', coalesce((select json_agg(json_build_object('code', a.code, 'job', a.job_title, 'status', a.status, 'applied', a.created_at, 'updated', a.updated_at,
+                    'interview_at', case when a.status = 'Interview' then a.interview_at end, 'interview_place', case when a.status = 'Interview' then a.interview_place end) order by a.created_at desc)
+                  from public.applications a where a.candidate_id = c.id), '[]'::json),
+    'messages', coalesce((select json_agg(json_build_object('at', e.created_at, 'body', e.body) order by e.created_at desc)
+                  from (select * from public.application_events where candidate_id = c.id and visible_to_candidate order by created_at desc limit 20) e), '[]'::json));
+end $$;
+revoke all on function public.candidate_portal(text, text) from public;
+grant execute on function public.candidate_portal(text, text) to anon, authenticated;
+
+-- CV files: a private bucket. Anyone may upload a new file into incoming/; only managers can read.
+do $$
+begin
+  if exists (select 1 from information_schema.tables where table_schema = 'storage' and table_name = 'buckets') then
+    insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+    values ('resumes', 'resumes', false, 5242880, array['application/pdf','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document','image/jpeg','image/png'])
+    on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+    execute 'drop policy if exists resumes_public_upload on storage.objects';
+    execute $p$create policy resumes_public_upload on storage.objects for insert to anon, authenticated with check (bucket_id = 'resumes' and (storage.foldername(name))[1] = 'incoming')$p$;
+    execute 'drop policy if exists resumes_manager_read on storage.objects';
+    execute $p$create policy resumes_manager_read on storage.objects for select to authenticated using (bucket_id = 'resumes' and public.is_manager())$p$;
+    execute 'drop policy if exists resumes_manager_delete on storage.objects';
+    execute $p$create policy resumes_manager_delete on storage.objects for delete to authenticated using (bucket_id = 'resumes' and public.is_manager())$p$;
+  end if;
+end $$;
+
+-- live updates for the dashboard
+do $$
+declare t text;
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    foreach t in array array['jobs','job_comments','candidates','applications','application_events'] loop
+      if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
+        execute format('alter publication supabase_realtime add table public.%I', t);
+      end if;
+    end loop;
+  end if;
+end $$;
+
+-- the openings at launch (edit them any time in the dashboard → Hiring → Jobs)
+insert into public.jobs (title, department, employment_type, openings, shift, salary, summary, responsibilities, requirements, perks, sort)
+select * from (values
+  ('Fitness Trainer', 'Coaching', 'Full-time', 2, 'Morning (6 AM – 2 PM) or evening (2:30 – 10:30 PM)', 'Discussed at interview',
+   'Coach members on the floor, plan their training and keep them coming back. One of these two roles is for a female trainer.',
+   array['Guide members on the floor and correct their form','Write and update workout plans for the members you coach','Run small-group HIIT and circuit sessions','Take measurements and record progress in the JARIN app','Offer personal training to interested members','Keep the floor tidy and report equipment that needs service'],
+   array['A recognised fitness certification (for example ACE, ACSM, K11 or REPs) or a degree in physical education','At least 1 year of gym coaching; freshers with a strong certification are welcome to apply','Good knowledge of strength training, cardio and basic nutrition','Speaks Tamil and English; Malayalam is a plus','First-aid or CPR certificate preferred'],
+   array['Personal training incentives','Free membership','Training on Cult equipment and the JARIN app'], 1),
+  ('Front Desk Receptionist', 'Front desk', 'Full-time', 1, 'Morning or evening shift', 'Discussed at interview',
+   'Be the first face members see: welcome visitors, handle check-ins and enquiries, and keep the front desk running smoothly.',
+   array['Welcome members and visitors and handle check-ins','Answer calls, WhatsApp messages and website enquiries','Book trial days and follow up on renewals','Register new members, collect fees and issue invoices in the JARIN dashboard','Keep the reception area and refreshment stall in order'],
+   array['Plus Two or a degree','Comfortable with computers and phone apps','Speaks Tamil and English','Friendly, organised and good with people','Front-desk, sales or customer-service experience is a plus'],
+   array['Free membership','Incentives on new joinings and renewals'], 2),
+  ('Dietitian / Nutritionist', 'Health', 'Part-time', 1, 'Fixed consultation hours, agreed together', 'Discussed at interview',
+   'Run diet consultations for members and build meal plans around their goals and the food they already eat.',
+   array['Hold one-to-one diet consultations','Build meal plans for weight loss, muscle gain and health conditions','Follow up with members and adjust their plans','Read body composition results with the trainers','Advise on supplements only where they are needed','Run short nutrition talks for members'],
+   array['A degree in nutrition or dietetics (B.Sc or M.Sc); registered dietitian preferred','At least 1 year of consultation experience','Knowledge of South Indian and Kerala food habits','Speaks Tamil and English'],
+   array['Consultation fee share','Free membership'], 3),
+  ('Social Media & Marketing Creator', 'Marketing', 'Full-time', 1, 'Flexible, with shoots at the studio', 'Discussed at interview',
+   'Tell the JARIN story online: plan, shoot and post content, grow our community and bring in new members. Freelance creators and influencers are welcome to apply.',
+   array['Plan, shoot and edit reels, stories and posts at the studio','Run our Instagram, Facebook, YouTube Shorts and Google Business profile','Work with local creators and influencers on collaborations','Plan campaigns for offers, events and the grand opening','Reply to messages and pass new leads to the front desk','Track followers, reach and the enquiries that come from social media'],
+   array['A portfolio or social profile that shows your content (share the link when you apply)','Confident shooting and editing on a phone (CapCut, VN, Premiere or similar)','Writes good captions in Tamil and English','Interested in fitness and local culture','An existing following is a plus'],
+   array['Free membership','Creative freedom with studio access for shoots'], 4)
+) as v(title, department, employment_type, openings, shift, salary, summary, responsibilities, requirements, perks, sort)
+where not exists (select 1 from public.jobs);
+
+-- =====================================================================
+-- v11 · Theme colours in black, copper and metal tones (no pink, neon or bright colours)
+-- =====================================================================
+update public.site_themes set color_a = '#C6764A', color_b = '#7A3A1C', color_c = '#E39A6A' where id = 'beast-mode';
+update public.site_themes set color_a = '#C8633F', color_b = '#6E2414', color_c = '#DE8558' where id = 'cardio-rush';
+update public.site_themes set color_a = '#C9974F', color_b = '#7A5424', color_c = '#E2B877' where id = 'sunrise-session';
+update public.site_themes set color_a = '#93A89E', color_b = '#3F524B', color_c = '#B9C6BE' where id = 'zen-stretch';
+update public.site_themes set color_a = '#A9A49E', color_b = '#4A4744', color_c = '#D0CAC3' where id = 'iron-steel';
+update public.site_themes set color_a = '#BE6C56', color_b = '#4E1B14', color_c = '#CC8068', tagline = 'After hours. Lights low, iron loud.' where id = 'night-grind';
+update public.site_themes set color_a = '#D27D42', color_b = '#7C3A14', color_c = '#EAA169' where id = 'hiit-blast';
+update public.site_themes set color_a = '#C9A18A', color_b = '#6E5446', color_c = '#E2C7B6' where id = 'yoga-flow';
+update public.site_themes set color_a = '#BDB6AE', color_b = '#5C5650', color_c = '#E4DED7' where id = 'silver-aura';
+update public.site_themes set color_a = '#C8A24F', color_b = '#6F5420', color_c = '#E6CB86' where id = 'golden-surge';

@@ -7,7 +7,7 @@ export const MOTIONS = {
   ember: 'Embers: sparks rising off the bar',
   pulse: 'Pulse: rings that beat with the tempo',
   flow: 'Flow: slow ribbons, calm and steady',
-  grid: 'Grid: neon floor racing towards you',
+  grid: 'Grid: a glowing floor racing towards you',
   aurora: 'Aurora: soft curtains of light',
   bolt: 'Bolt: fast streaks for interval training',
   breath: 'Breath: a slow bloom that breathes with you',
@@ -16,16 +16,16 @@ export const MOTIONS = {
 export const DAYPARTS = { any: 'Any time', morning: 'Morning (5 – 11 AM)', midday: 'Midday (11 AM – 4 PM)', evening: 'Evening (4 – 9 PM)', night: 'Night (9 PM – 5 AM)' };
 
 export const DEFAULT_MIXES = [
-  { id: 'beast-mode', name: 'Beast Mode', tagline: 'Heavy compound lifts. Copper heat.', a: '#E8A272', b: '#B86B3C', c: '#FF7A33', motion: 'ember', bpm: 138, daypart: 'evening' },
-  { id: 'cardio-rush', name: 'Cardio Rush', tagline: 'Intervals, sprints and a racing heart.', a: '#FF8A8A', b: '#C2334A', c: '#FF3D6E', motion: 'pulse', bpm: 165, daypart: 'morning' },
-  { id: 'sunrise-session', name: 'Sunrise Session', tagline: 'First light, first rep.', a: '#FFC56B', b: '#D9822B', c: '#FF9A5B', motion: 'aurora', bpm: 108, daypart: 'morning' },
-  { id: 'zen-stretch', name: 'Zen Stretch', tagline: 'Mobility, breath and recovery.', a: '#7FE0C8', b: '#2F8F7E', c: '#8FD3FF', motion: 'flow', bpm: 72, daypart: 'midday' },
-  { id: 'iron-steel', name: 'Iron & Steel', tagline: 'Cold steel, clean form.', a: '#9CC4FF', b: '#4A6FA5', c: '#D6E6FF', motion: 'pulse', bpm: 120, daypart: 'midday' },
-  { id: 'night-grind', name: 'Night Grind', tagline: 'After hours. Neon on the floor.', a: '#B9A0FF', b: '#6A4FD8', c: '#FF6BD6', motion: 'grid', bpm: 128, daypart: 'night' },
-  { id: 'hiit-blast', name: 'HIIT Blast', tagline: 'Forty seconds on, twenty off. Go.', a: '#D4FF4F', b: '#6E8F00', c: '#FFE14D', motion: 'bolt', bpm: 175, daypart: 'morning' },
-  { id: 'yoga-flow', name: 'Yoga Flow', tagline: 'Breathe in, lengthen, breathe out.', a: '#F3B6D8', b: '#8E5BA8', c: '#9EE6D8', motion: 'breath', bpm: 56, daypart: 'morning' },
-  { id: 'silver-aura', name: 'Silver Aura', tagline: 'Calm mind. Instinct takes over.', a: '#CFE3FF', b: '#6F86B8', c: '#F2F6FF', motion: 'aura', bpm: 96, daypart: 'night' },
-  { id: 'golden-surge', name: 'Golden Surge', tagline: 'Power up past your limit.', a: '#FFD54A', b: '#C7861A', c: '#FFF1A8', motion: 'aura', bpm: 150, daypart: 'evening' },
+  { id: 'beast-mode', name: 'Beast Mode', tagline: 'Heavy compound lifts. Copper heat.', a: '#C6764A', b: '#7A3A1C', c: '#E39A6A', motion: 'ember', bpm: 138, daypart: 'evening' },
+  { id: 'cardio-rush', name: 'Cardio Rush', tagline: 'Intervals, sprints and a racing heart.', a: '#C8633F', b: '#6E2414', c: '#DE8558', motion: 'pulse', bpm: 165, daypart: 'morning' },
+  { id: 'sunrise-session', name: 'Sunrise Session', tagline: 'First light, first rep.', a: '#C9974F', b: '#7A5424', c: '#E2B877', motion: 'aurora', bpm: 108, daypart: 'morning' },
+  { id: 'zen-stretch', name: 'Zen Stretch', tagline: 'Mobility, breath and recovery.', a: '#93A89E', b: '#3F524B', c: '#B9C6BE', motion: 'flow', bpm: 72, daypart: 'midday' },
+  { id: 'iron-steel', name: 'Iron & Steel', tagline: 'Cold steel, clean form.', a: '#A9A49E', b: '#4A4744', c: '#D0CAC3', motion: 'pulse', bpm: 120, daypart: 'midday' },
+  { id: 'night-grind', name: 'Night Grind', tagline: 'After hours. Lights low, iron loud.', a: '#BE6C56', b: '#4E1B14', c: '#CC8068', motion: 'grid', bpm: 128, daypart: 'night' },
+  { id: 'hiit-blast', name: 'HIIT Blast', tagline: 'Forty seconds on, twenty off. Go.', a: '#D27D42', b: '#7C3A14', c: '#EAA169', motion: 'bolt', bpm: 175, daypart: 'morning' },
+  { id: 'yoga-flow', name: 'Yoga Flow', tagline: 'Breathe in, lengthen, breathe out.', a: '#C9A18A', b: '#6E5446', c: '#E2C7B6', motion: 'breath', bpm: 56, daypart: 'morning' },
+  { id: 'silver-aura', name: 'Silver Aura', tagline: 'Calm mind. Instinct takes over.', a: '#BDB6AE', b: '#5C5650', c: '#E4DED7', motion: 'aura', bpm: 96, daypart: 'night' },
+  { id: 'golden-surge', name: 'Golden Surge', tagline: 'Power up past your limit.', a: '#C8A24F', b: '#6F5420', c: '#E6CB86', motion: 'aura', bpm: 150, daypart: 'evening' },
 ];
 export const DEFAULT_CONFIG = { mode: 'rotate', intervalSec: 40, pinned: null, visitorControls: true, dashboardMode: 'follow', dashboardTheme: null };
 
@@ -242,12 +242,12 @@ export function createStage(canvas, opts = {}) {
 /* ---------------- tint the page with a mix ---------------- */
 // Black Bronze look: a mix only nudges the accent. Its colour is pulled towards bronze and kept
 // low in saturation and brightness, so no theme can make the page bright.
-export function mute(hex, { s = 0.34, lo = 0.42, hi = 0.6 } = {}) {
+export function mute(hex, { s = 0.52, lo = 0.44, hi = 0.58 } = {}) {
   const n = parseInt(String(hex).replace('#', ''), 16); if (isNaN(n)) return hex;
   let r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
   const mx = Math.max(r, g, b), mn = Math.min(r, g, b); let h = 0, sat = 0, l = (mx + mn) / 2;
   if (mx !== mn) { const d = mx - mn; sat = l > .5 ? d / (2 - mx - mn) : d / (mx + mn); h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h /= 6; }
-  const bronzeH = 26 / 360; let dh = h - bronzeH; if (dh > .5) dh -= 1; if (dh < -.5) dh += 1; h = (bronzeH + dh * 0.3 + 1) % 1;
+  const copperH = 21 / 360; let dh = h - copperH; if (dh > .5) dh -= 1; if (dh < -.5) dh += 1; h = (copperH + dh * 0.08 + 1) % 1;
   sat = Math.min(sat, s); l = Math.min(hi, Math.max(lo, l));
   const q = l < .5 ? l * (1 + sat) : l + sat - l * sat, p = 2 * l - q;
   const f = t => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < .5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };

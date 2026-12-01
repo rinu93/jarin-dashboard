@@ -505,11 +505,11 @@ table tr.sel td{background:color-mix(in srgb,var(--accent) 10%,transparent)}
 /* =====================================================================
    Black Bronze, set in Outfit + Inter (matches the website)
    ===================================================================== */
-:root{--bg:#050505;--surface:#0F0C0A;--surface-2:#17120E;--line:#2A2119;--fg:#F1EEEA;--muted:#ABA299;
-  --accent:#C08A5E;--accent-2:#8A5A38;--accent-ink:#0A0806;--accent-soft:#1E1610;
+:root{--bg:#020202;--surface:#0F0C0A;--surface-2:#17120E;--line:#2A2119;--fg:#F1EEEA;--muted:#ABA299;
+  --accent:#C6764A;--accent-2:#8C4422;--accent-ink:#0A0806;--accent-soft:#1E1610;
   --display:"Outfit",system-ui,sans-serif;--body:"Inter",system-ui,sans-serif}
 body{font-family:var(--body)}
-.auth{--accent:#C08A5E;--accent-ink:#0A0806;--bg:#050505;--surface:#0D0A08;--fg:#F1EEEA}
+.auth{--accent:#C6764A;--accent-ink:#0A0806;--bg:#020202;--surface:#0D0A08;--fg:#F1EEEA}
 body :is(h1,h2,h3,.head h1,.kpi .val,.brand,.wordmark b,.lens-grid a){text-transform:none;letter-spacing:-.02em;font-family:var(--display)}
 .head h1{font-size:clamp(26px,3vw,36px);font-weight:700}
 h2{font-weight:700}
@@ -522,3 +522,43 @@ h2{font-weight:700}
 html.has-bd #dashStage{opacity:.14;filter:saturate(.3)}
 .legend{flex-wrap:wrap;row-gap:6px}
 @media (max-width:420px){.bfilters .seg{flex-wrap:wrap}.head .actions{flex-wrap:wrap}}
+
+/* ---------- Hiring ---------- */
+.board{display:grid;grid-template-columns:repeat(5,minmax(200px,1fr));gap:10px;overflow-x:auto;padding-bottom:6px;margin-top:12px}
+.board-flat{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));overflow:visible}
+.bcol{background:var(--surface-2);border:1px solid var(--line);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.bcol-h{display:flex;justify-content:space-between;align-items:center}
+.hcard{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px;display:grid;gap:4px;min-width:0}
+.hcard .who{font-weight:600;text-decoration:none;color:var(--fg)}
+.hcard .who:hover{color:var(--accent)}
+.hcard select{margin-top:4px;width:100%}
+.empty.sm{padding:10px;font-size:12.5px}
+.closed-apps{margin-top:14px}
+.closed-apps summary{cursor:pointer;font-weight:600}
+.stars{color:var(--accent);letter-spacing:1px;font-size:12px}
+.job-p h2{margin:0}
+.stage-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:12px}
+.comments{border-top:1px solid var(--line);padding-top:10px}
+.comments h3{font-size:14px;margin:0 0 8px;display:flex;align-items:center;gap:8px}
+.cmt{padding:8px 0;border-bottom:1px solid var(--line)}
+.cmt p{margin:4px 0 0;white-space:pre-wrap}
+.cmt-add{display:flex;gap:8px;margin-top:10px;align-items:flex-start}
+.cmt-add .field-inline{flex:1;min-width:0}
+.cmt-add textarea{resize:vertical;font:inherit}
+.app-row{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.app-row:last-child{border-bottom:0}
+.app-row>div:first-child{flex:1 1 220px;min-width:0}
+.hkv{display:grid;grid-template-columns:130px minmax(0,1fr);gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+.hkv>span{color:var(--muted)}
+.hkv a{word-break:break-all}
+.htl{display:grid;gap:4px;margin-top:12px}
+.htl-i{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.htl-i p{margin:3px 0 0;white-space:pre-wrap}
+.htl-ic{font-size:16px;line-height:1.4}
+.htl-i.status p{color:var(--muted)}
+.msg-preview{white-space:pre-wrap;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;font-size:14px}
+.send-row{display:flex;flex-wrap:wrap;gap:8px}
+.code-box{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;align-items:baseline;background:var(--surface-2);border:1px solid var(--accent);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+.code-box span{color:var(--muted);font-size:13px}
+.code-box b{font-size:22px;letter-spacing:.08em;font-variant-numeric:tabular-nums}
+@media (max-width:640px){.hkv{grid-template-columns:1fr;gap:2px}.board{grid-template-columns:repeat(5,minmax(220px,78vw))}}
