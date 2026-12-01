@@ -1,6 +1,6 @@
 import './styles.css';
 import { WEBSITE_URL } from './config.js';
-import { logoUrl, BRAND, MARK, LOCKUP, TAGLINE } from './brand.js';
+import { logoUrl, BRAND, LOCKUP, TAGLINE } from './brand.js';
 import { supabase, configured } from './supabase.js';
 import { MOTIONS, DAYPARTS, DEFAULT_MIXES, fromRow, configFromRow, playlist, createStage, readability, daypartNow, mute } from './mixes.js';
 import { DEFAULT_CONTENT, contentFromRows, OFFER_KINDS, LOGO_VIDEOS, WEEK, INTRO_SCREENS, introFor, GYM_PHOTOS, PHOTO_SITES, photoReel, PAGE_PHOTOS, PAGE_NAMES } from './content.js';
@@ -346,7 +346,7 @@ function financeMonth(month) {
   return { income, expTotal, sal, out: expTotal + sal, net: income - expTotal - sal, exp };
 }
 function dashOwner() {
-  const m = curMonth(), f = financeMonth(m), rb = renewalBuckets(), a = achieved(m), tg = S.targets[m] || {};
+  const m = curMonth(), f = financeMonth(m), rb = renewalBuckets(), a = achieved(m);
   const team = list('staff').filter(s => s.active !== false); const present = team.filter(s => S.staffAtt.some(x => x.staff_id === s.id && x.work_date === today() && x.clock_in));
   const eqs = list('equipment').filter(e => ['bad', 'warn'].includes(eqState(e).cls));
   const hist = []; for (let i = 5; i >= 0; i--) { const k = shiftMonth(m, -i); const fm = financeMonth(k); hist.push({ tick: fmtMonthS(k), a: fm.income, b: fm.out, hl: i === 0 }); }
@@ -372,7 +372,7 @@ function dashOwner() {
     <section class="panel"><div class="panel-head"><h2>Renewals due this week</h2><a class="btn sm" href="#renewals">All renewals</a></div>${rb.due7.length ? `<div class="list">${rb.due7.map(x => renewalRow(x)).join('')}</div>` : '<div class="empty">No memberships expire in the next 7 days.</div>'}</section>`;
 }
 function dashManager() {
-  const m = curMonth(), rb = renewalBuckets(), a = achieved(m), tg = S.targets[m] || {};
+  const m = curMonth(), rb = renewalBuckets();
   const team = list('staff').filter(s => s.active !== false); const present = team.filter(s => S.staffAtt.some(x => x.staff_id === s.id && x.work_date === today() && x.clock_in));
   const eqs = list('equipment').filter(e => ['bad', 'warn'].includes(eqState(e).cls));
   return header('Manager dashboard', parse(today()).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }), `<button class="btn" data-act="checkinPick">Check in member</button><button class="btn primary" data-act="addMember">Register member</button>`)

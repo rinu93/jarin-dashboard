@@ -1,12 +1,14 @@
 # JARIN Fitness Studio · Employee Dashboard
 
 Staff-only dashboard: members, enquiries (with chatbot transcripts), attendance, payroll with leave and
-loss of pay, targets, expenses vs income, equipment, team logins, and Excel backup and restore.
+loss of pay, targets, expenses vs income, building loan, equipment, hiring (jobs, applicants and a talent
+database), website content and themes, team logins, and Excel backup and restore.
 Roles: Owner/Admin, Manager, Trainer, Receptionist.
 
 ## 1. Database (Supabase)
-`database.sql` is already applied to the Supabase project **JARIN GYM WEBSITE** (`yuvcjkdinbmjwfjwbxeb`), upgraded from v2.
-For a brand-new project, paste it into Supabase → SQL Editor and run it (safe to run again).
+`database.sql` is the complete, current database in one file, and it is already applied to the Supabase
+project **JARIN GYM WEBSITE** (`yuvcjkdinbmjwfjwbxeb`). For a brand-new project, paste it into Supabase →
+SQL Editor and run it (safe to run again).
 
 In Supabase → Authentication → URL Configuration:
 - **Site URL**: your dashboard URL, e.g. `https://jarin-dashboard.vercel.app`
