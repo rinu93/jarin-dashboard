@@ -25,6 +25,7 @@ create table if not exists public.profiles (
   access_until            date,                  -- null = no end date
   extension_requested_at  timestamptz,
   extension_note          text,
+  owner_code              text unique,           -- JFS-O-0001 for the owner
   created_at              timestamptz not null default now()
 );
 
@@ -70,8 +71,9 @@ create table if not exists public.settings (
   id                          int primary key default 1 check (id = 1),
   gym_name                    text not null default 'JARIN Fitness Studio',
   currency                    text not null default '₹',
-  member_prefix               text not null default 'JFS',
+  member_prefix               text not null default 'JFS-M',
   employee_prefix             text not null default 'JFS-E',
+  owner_prefix                text not null default 'JFS-O',
   registration_fee            numeric(12,2) not null default 500,
   paid_leaves_per_month       numeric(4,1) not null default 2,
   renewal_offer_window_days   int not null default 30,
@@ -100,10 +102,16 @@ create or replace function public.assign_employee_code() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare p text;
 begin
+  -- the owner has a separate profile and is never an employee
+  if new.profile_id is not null and exists (select 1 from public.profiles where id = new.profile_id and role = 'owner') then
+    if current_setting('jfs.restoring', true) = 'on' then new.profile_id := null;
+    else raise exception 'OWNER_NOT_EMPLOYEE: the owner has a separate profile and cannot be linked to an employee record';
+    end if;
+  end if;
   if tg_op = 'INSERT' then
     if new.employee_code is null or trim(new.employee_code) = '' then
       select coalesce(nullif(trim(employee_prefix), ''), 'JFS-E') into p from public.settings where id = 1;
-      new.employee_code := coalesce(p, 'JFS-E') || lpad(nextval('public.employee_code_seq')::text, 3, '0');
+      new.employee_code := coalesce(p, 'JFS-E') || '-' || lpad(nextval('public.employee_code_seq')::text, 4, '0');
     end if;
   else
     new.employee_code := old.employee_code;
@@ -213,8 +221,8 @@ begin
     -- only the owner may credit a registration to someone else
     if auth.uid() is not null and not public.is_owner() then new.brought_by := auth.uid(); end if;
     if new.member_code is null or trim(new.member_code) = '' then
-      select coalesce(nullif(trim(member_prefix), ''), 'JFS') into p from public.settings where id = 1;
-      new.member_code := coalesce(p, 'JFS') || '-' || lpad(nextval('public.member_code_seq')::text, 4, '0');
+      select coalesce(nullif(trim(member_prefix), ''), 'JFS-M') into p from public.settings where id = 1;
+      new.member_code := coalesce(p, 'JFS-M') || '-' || lpad(nextval('public.member_code_seq')::text, 4, '0');
     end if;
   else
     new.member_code := old.member_code;
@@ -253,6 +261,7 @@ create table if not exists public.payments (
   offer           text,
   member_offer_id uuid,
   mode            text,
+  invoice_no      text,
   created_by      uuid default auth.uid(),
   created_at      timestamptz not null default now()
 );
@@ -444,12 +453,7 @@ begin
   if inv.role = 'member' and exists (select 1 from public.profiles where member_id = inv.member_id and id <> auth.uid()) then
     return json_build_object('ok', false, 'reason', 'already_linked');
   end if;
-  -- An existing owner keeps the owner role; only the employee link is applied.
   if public.my_role() = 'owner' then
-    if inv.staff_id is not null then
-      update public.staff set profile_id = null where profile_id = auth.uid() and id <> inv.staff_id;
-      update public.staff set profile_id = auth.uid() where id = inv.staff_id;
-    end if;
     update public.invitations set status = 'accepted', accepted_at = now() where id = inv.id;
     return json_build_object('ok', true, 'role', 'owner', 'note', 'owner_kept');
   end if;
@@ -461,7 +465,7 @@ begin
     full_name = coalesce(nullif(full_name, ''), inv.full_name),
     extension_requested_at = null
   where id = auth.uid();
-  if inv.staff_id is not null then
+  if inv.staff_id is not null and inv.role <> 'owner' then
     update public.staff set profile_id = null where profile_id = auth.uid() and id <> inv.staff_id;
     update public.staff set profile_id = auth.uid() where id = inv.staff_id;
   end if;
@@ -560,6 +564,11 @@ create table if not exists public.offers (
   audience     text not null default 'both' check (audience in ('public','members','both')),
   valid_until  date,
   active       boolean not null default true,
+  kind         text not null default 'seasonal' check (kind in ('seasonal','student','special','referral')),
+  starts_on    date,
+  price_rows   jsonb not null default '[]'::jsonb,   -- [{label, was, now}]
+  highlight    text,
+  sort         int not null default 0,
   created_at   timestamptz not null default now()
 );
 
@@ -577,8 +586,6 @@ create table if not exists public.enquiries (
   transcript      text check (transcript is null or char_length(transcript) <= 12000),
   created_at      timestamptz not null default now()
 );
-alter table public.enquiries add column if not exists source text not null default 'Website form';
-alter table public.enquiries add column if not exists transcript text;
 create index if not exists enquiries_created_idx on public.enquiries (created_at desc);
 
 -- =========================== BACKUP RESTORE ===========================
@@ -662,9 +669,9 @@ begin
 end $$;
 
 -- profiles: own row; the owner sees and manages everyone
-select public._jfs_pol('profiles', 'profiles_select', 'for select using (id = auth.uid() or public.is_owner())');
+select public._jfs_pol('profiles', 'profiles_select', 'for select using (id = (select auth.uid()) or public.is_owner())');
 select public._jfs_pol('profiles', 'profiles_owner_update', 'for update using (public.is_owner()) with check (public.is_owner())');
-select public._jfs_pol('profiles', 'profiles_owner_delete', 'for delete using (public.is_owner() and id <> auth.uid())');
+select public._jfs_pol('profiles', 'profiles_owner_delete', 'for delete using (public.is_owner() and id <> (select auth.uid()))');
 
 -- settings: staff and members read; owner changes
 select public._jfs_pol('settings', 'settings_read', 'for select using (public.is_staff() or public.my_member_id() is not null)');
@@ -714,7 +721,7 @@ select public._jfs_pol('member_offers', 'moffer_update', 'for update using (publ
 select public._jfs_pol('member_offers', 'moffer_delete', 'for delete using (public.is_owner())');
 -- approvals: any staff may ask; the owner sees all and decides (through decide_change_request)
 select public._jfs_pol('change_requests', 'cr_insert', $p$for insert with check (public.is_staff() and status = 'pending')$p$);
-select public._jfs_pol('change_requests', 'cr_read', 'for select using (public.is_owner() or requested_by = auth.uid())');
+select public._jfs_pol('change_requests', 'cr_read', 'for select using (public.is_owner() or requested_by = (select auth.uid()))');
 select public._jfs_pol('change_requests', 'cr_owner_delete', 'for delete using (public.is_owner())');
 -- invitations: owner only
 select public._jfs_pol('invitations', 'inv_owner', 'for all using (public.is_owner()) with check (public.is_owner())');
@@ -743,6 +750,17 @@ select public._jfs_pol('enquiries', 'enq_staff_update', 'for update using (publi
 select public._jfs_pol('enquiries', 'enq_manager_delete', 'for delete using (public.is_manager())');
 
 drop function if exists public._jfs_pol(text, text, text);
+
+-- =========================== INDEXES ON LINKS ===========================
+-- Speeds up lookups and deletes that follow a link from one table to another.
+create index if not exists attendance_member_idx on public.attendance (member_id);
+create index if not exists change_requests_member_idx on public.change_requests (member_id);
+create index if not exists invitations_member_idx on public.invitations (member_id);
+create index if not exists invitations_staff_idx on public.invitations (staff_id);
+create index if not exists member_offers_member_idx on public.member_offers (member_id);
+create index if not exists members_brought_by_idx on public.members (brought_by);
+create index if not exists members_trainer_idx on public.members (trainer_id);
+create index if not exists service_logs_equipment_idx on public.service_logs (equipment_id);
 
 -- =========================== LIVE UPDATES =============================
 do $$
@@ -774,7 +792,7 @@ create table if not exists public.site_themes (
   color_a    text not null check (color_a ~ '^#[0-9A-Fa-f]{6}$'),
   color_b    text not null check (color_b ~ '^#[0-9A-Fa-f]{6}$'),
   color_c    text not null check (color_c ~ '^#[0-9A-Fa-f]{6}$'),
-  motion     text not null default 'ember' check (motion in ('ember','pulse','flow','grid','aurora')),
+  motion     text not null default 'ember' check (motion in ('ember','pulse','flow','grid','aurora','bolt','breath','aura')),
   bpm        int  not null default 120 check (bpm between 50 and 200),
   daypart    text not null default 'any' check (daypart in ('any','morning','midday','evening','night')),
   enabled    boolean not null default true,
@@ -789,6 +807,8 @@ create table if not exists public.site_theme_config (
   interval_sec     int  not null default 40 check (interval_sec between 10 and 3600),
   pinned           text references public.site_themes(id) on delete set null,
   visitor_controls boolean not null default true,
+  dashboard_mode   text not null default 'follow' check (dashboard_mode in ('follow','fixed','personal','off')),
+  dashboard_theme  text references public.site_themes(id) on delete set null,
   updated_at       timestamptz not null default now()
 );
 insert into public.site_themes (id, name, tagline, color_a, color_b, color_c, motion, bpm, daypart, sort, builtin) values
@@ -817,13 +837,14 @@ create trigger stamp_site_theme_config before update on public.site_theme_config
 alter table public.site_themes enable row level security;
 alter table public.site_theme_config enable row level security;
 drop policy if exists themes_public_read on public.site_themes;
-create policy themes_public_read on public.site_themes for select to anon, authenticated using (enabled or public.is_owner());
+create policy themes_public_read on public.site_themes for select to anon, authenticated using (enabled or public.is_manager());
 drop policy if exists themes_owner_write on public.site_themes;
-create policy themes_owner_write on public.site_themes for all to authenticated using (public.is_owner()) with check (public.is_owner());
+drop policy if exists themes_manager_write on public.site_themes;
+create policy themes_manager_write on public.site_themes for all to authenticated using (public.is_manager()) with check (public.is_manager());
 drop policy if exists theme_config_read on public.site_theme_config;
 create policy theme_config_read on public.site_theme_config for select to anon, authenticated using (true);
 drop policy if exists theme_config_write on public.site_theme_config;
-create policy theme_config_write on public.site_theme_config for update to authenticated using (public.is_owner()) with check (public.is_owner());
+create policy theme_config_write on public.site_theme_config for update to authenticated using (public.is_manager()) with check (public.is_manager());
 grant select on public.site_themes, public.site_theme_config to anon, authenticated;
 grant insert, update, delete on public.site_themes to authenticated;
 grant update on public.site_theme_config to authenticated;
@@ -836,7 +857,7 @@ do $$ declare t text; begin
     end loop;
   end if;
 end $$;
--- =========================== v5 · WEBSITE CONTENT, RICHER OFFERS, MORE THEMES ===========================
+-- =========================== WEBSITE CONTENT & MORE THEMES ===========================
 -- Website content the owner and manager can edit from the Employee Dashboard → Website content.
 create table if not exists public.site_content (
   key        text primary key check (key in ('facts','fees','plans','benefits','services','terms','hours','logo_reel','photo_reel')),
@@ -865,35 +886,7 @@ insert into public.site_content (key, value) values
 ('logo_reel', '{"enabled":true,"dashboard":true,"videos":[{"id":"ember-aura","name":"Ember Aura","enabled":true},{"id":"iron-lock","name":"Iron Lock","enabled":true},{"id":"rep-pulse","name":"Rep Pulse","enabled":true}]}')
 on conflict (key) do nothing;
 
--- Offers: kinds, start dates and price rows (was → now)
-alter table public.offers add column if not exists kind text not null default 'seasonal';
-alter table public.offers add column if not exists starts_on date;
-alter table public.offers add column if not exists price_rows jsonb not null default '[]'::jsonb;
-alter table public.offers add column if not exists highlight text;
-alter table public.offers add column if not exists sort int not null default 0;
-do $$ begin
-  if not exists (select 1 from pg_constraint where conname = 'offers_kind_check') then
-    alter table public.offers add constraint offers_kind_check check (kind in ('seasonal','student','special','referral'));
-  end if;
-end $$;
-
--- Themes: new motion styles, owner AND manager may manage, dashboard theme settings
-alter table public.site_themes drop constraint if exists site_themes_motion_check;
-alter table public.site_themes add constraint site_themes_motion_check check (motion in ('ember','pulse','flow','grid','aurora','bolt','breath','aura'));
-alter table public.site_theme_config add column if not exists dashboard_mode text not null default 'follow';
-alter table public.site_theme_config add column if not exists dashboard_theme text references public.site_themes(id) on delete set null;
-do $$ begin
-  if not exists (select 1 from pg_constraint where conname = 'site_theme_config_dashboard_mode_check') then
-    alter table public.site_theme_config add constraint site_theme_config_dashboard_mode_check check (dashboard_mode in ('follow','fixed','personal','off'));
-  end if;
-end $$;
-drop policy if exists themes_public_read on public.site_themes;
-create policy themes_public_read on public.site_themes for select to anon, authenticated using (enabled or public.is_manager());
-drop policy if exists themes_owner_write on public.site_themes;
-drop policy if exists themes_manager_write on public.site_themes;
-create policy themes_manager_write on public.site_themes for all to authenticated using (public.is_manager()) with check (public.is_manager());
-drop policy if exists theme_config_write on public.site_theme_config;
-create policy theme_config_write on public.site_theme_config for update to authenticated using (public.is_manager()) with check (public.is_manager());
+-- Themes: four more built-in mixes
 insert into public.site_themes (id, name, tagline, color_a, color_b, color_c, motion, bpm, daypart, sort, builtin) values
   ('hiit-blast',   'HIIT Blast',   'Forty seconds on, twenty off. Go.',  '#D27D42', '#7C3A14', '#EAA169', 'bolt',   175, 'morning', 7,  true),
   ('yoga-flow',    'Yoga Flow',    'Breathe in, lengthen, breathe out.', '#C9A18A', '#6E5446', '#E2C7B6', 'breath',  56, 'morning', 8,  true),
@@ -910,52 +903,9 @@ do $$ declare t text; begin
     end loop;
   end if;
 end $$;
--- =========================== v7 · IDS, OWNER PROFILE, RECOVERY PIN, INVOICES ===========================
+-- =========================== IDS, OWNER PROFILE, RECOVERY PIN, INVOICES ===========================
 -- IDs: members JFS-M-0001, employees JFS-E-0001, owner JFS-O-0001 (prefixes in Gym settings).
-alter table public.settings add column if not exists owner_prefix text not null default 'JFS-O';
-alter table public.settings alter column member_prefix set default 'JFS-M';
-alter table public.profiles add column if not exists owner_code text unique;
 create sequence if not exists public.owner_code_seq;
-
-create or replace function public.assign_member_code() returns trigger
-language plpgsql security definer set search_path = public as $$
-declare p text;
-begin
-  if tg_op = 'INSERT' then
-    if current_setting('jfs.restoring', true) = 'on' then return new; end if;
-    -- only the owner may credit a registration to someone else
-    if auth.uid() is not null and not public.is_owner() then new.brought_by := auth.uid(); end if;
-    if new.member_code is null or trim(new.member_code) = '' then
-      select coalesce(nullif(trim(member_prefix), ''), 'JFS-M') into p from public.settings where id = 1;
-      new.member_code := coalesce(p, 'JFS-M') || '-' || lpad(nextval('public.member_code_seq')::text, 4, '0');
-    end if;
-  else
-    new.member_code := old.member_code;
-    new.updated_at := now();
-  end if;
-  return new;
-end $$;
-
-create or replace function public.assign_employee_code() returns trigger
-language plpgsql security definer set search_path = public as $$
-declare p text;
-begin
-  -- the owner has a separate profile and is never an employee
-  if new.profile_id is not null and exists (select 1 from public.profiles where id = new.profile_id and role = 'owner') then
-    if current_setting('jfs.restoring', true) = 'on' then new.profile_id := null;
-    else raise exception 'OWNER_NOT_EMPLOYEE: the owner has a separate profile and cannot be linked to an employee record';
-    end if;
-  end if;
-  if tg_op = 'INSERT' then
-    if new.employee_code is null or trim(new.employee_code) = '' then
-      select coalesce(nullif(trim(employee_prefix), ''), 'JFS-E') into p from public.settings where id = 1;
-      new.employee_code := coalesce(p, 'JFS-E') || '-' || lpad(nextval('public.employee_code_seq')::text, 4, '0');
-    end if;
-  else
-    new.employee_code := old.employee_code;
-  end if;
-  return new;
-end $$;
 
 -- Owner profile: own ID, access never ends, never linked to an employee record.
 create or replace function public.owner_profile_rules() returns trigger
@@ -980,37 +930,6 @@ drop trigger if exists profiles_owner_rules on public.profiles;
 create trigger profiles_owner_rules before insert or update on public.profiles for each row execute function public.owner_profile_rules();
 
 -- Invitations no longer link an owner to an employee record.
-create or replace function public.claim_invitation() returns json
-language plpgsql security definer set search_path = public as $$
-declare u record; inv record;
-begin
-  select email, email_confirmed_at into u from auth.users where id = auth.uid();
-  if not found then return json_build_object('ok', false, 'reason', 'not_signed_in'); end if;
-  if u.email_confirmed_at is null then return json_build_object('ok', false, 'reason', 'email_not_confirmed'); end if;
-  select * into inv from public.invitations where lower(email) = lower(u.email) and status = 'pending' order by created_at desc limit 1;
-  if not found then return json_build_object('ok', false, 'reason', 'no_invitation'); end if;
-  if inv.role = 'member' and exists (select 1 from public.profiles where member_id = inv.member_id and id <> auth.uid()) then
-    return json_build_object('ok', false, 'reason', 'already_linked');
-  end if;
-  if public.my_role() = 'owner' then
-    update public.invitations set status = 'accepted', accepted_at = now() where id = inv.id;
-    return json_build_object('ok', true, 'role', 'owner', 'note', 'owner_kept');
-  end if;
-  update public.profiles set
-    role = inv.role,
-    access_until = inv.access_until,
-    portal = case when inv.role = 'member' then 'member' else 'staff' end,
-    member_id = case when inv.role = 'member' then inv.member_id else null end,
-    full_name = coalesce(nullif(full_name, ''), inv.full_name),
-    extension_requested_at = null
-  where id = auth.uid();
-  if inv.staff_id is not null and inv.role <> 'owner' then
-    update public.staff set profile_id = null where profile_id = auth.uid() and id <> inv.staff_id;
-    update public.staff set profile_id = auth.uid() where id = inv.staff_id;
-  end if;
-  update public.invitations set status = 'accepted', accepted_at = now() where id = inv.id;
-  return json_build_object('ok', true, 'role', inv.role);
-end $$;
 
 -- Website sign-ups get their Membership ID automatically: link by email, or create one.
 create or replace function public.ensure_my_membership() returns json
@@ -1052,7 +971,6 @@ revoke all on function public.ensure_my_membership() from public, anon;
 grant execute on function public.ensure_my_membership() to authenticated;
 
 -- Invoice numbers: one per payment batch (registration + plan paid together share a number).
-alter table public.payments add column if not exists invoice_no text;
 create sequence if not exists public.invoice_seq;
 create or replace function public.assign_invoice_no() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -1142,16 +1060,8 @@ grant execute on function public.set_recovery_pin(text), public.recovery_status(
 -- Data migrated by v7 on the live project: codes renumbered to JFS-M-/JFS-E-, owner unlinked from employee records,
 -- invoice numbers given to past payments. (On a fresh install there is no old data, so nothing to migrate.)
 
-
 -- =====================================================================
--- v8 · owner-managed gym photo reel (site_content key 'photo_reel')
--- =====================================================================
-alter table public.site_content drop constraint if exists site_content_key_check;
-alter table public.site_content add constraint site_content_key_check
-  check (key in ('facts','fees','plans','benefits','services','terms','hours','logo_reel','photo_reel'));
-
--- =====================================================================
--- v9 · Building loan tracker (owner only)
+-- BUILDING LOAN TRACKER (owner only)
 -- Mirrors the owner's "Loan vs Expense Tracker" workbook: loan summary,
 -- account allocations, monthly commitments and income (build_settings),
 -- and the expense log (build_expenses). Only the owner can see or change it.
@@ -1187,7 +1097,7 @@ revoke all on public.build_settings, public.build_expenses from anon;
 grant select, insert, update, delete on public.build_settings, public.build_expenses to authenticated;
 
 -- =====================================================================
--- v10 · Hiring (ATS): job posts, applicants, pipeline, notes and a talent database
+-- HIRING (ATS): job posts, applicants, pipeline, notes and a talent database
 -- Jobs marked Open are public on the website. Everything else is for the owner and
 -- managers only. Applicants apply through apply_for_job() and check their status with
 -- candidate_portal(), using an access code a manager creates for them.
@@ -1285,6 +1195,7 @@ create table if not exists public.application_events (
   created_at           timestamptz not null default now()
 );
 create index if not exists application_events_cand_idx on public.application_events (candidate_id, created_at desc);
+create index if not exists application_events_app_idx on public.application_events (application_id);
 
 -- codes, timestamps and who wrote what
 create or replace function public.hire_stamp() returns trigger
@@ -1331,6 +1242,8 @@ drop trigger if exists job_comments_author on public.job_comments;
 create trigger job_comments_author before insert on public.job_comments for each row execute function public.hire_author();
 drop trigger if exists application_events_author on public.application_events;
 create trigger application_events_author before insert on public.application_events for each row execute function public.hire_author();
+-- trigger helpers are never called directly
+revoke all on function public.hire_stamp(), public.hire_author(), public.hire_status_log() from public, anon, authenticated;
 
 alter table public.jobs enable row level security;
 alter table public.job_comments enable row level security;
@@ -1503,17 +1416,3 @@ select * from (values
    array['Free membership','Creative freedom with studio access for shoots'], 4)
 ) as v(title, department, employment_type, openings, shift, salary, summary, responsibilities, requirements, perks, sort)
 where not exists (select 1 from public.jobs);
-
--- =====================================================================
--- v11 · Theme colours in black, copper and metal tones (no pink, neon or bright colours)
--- =====================================================================
-update public.site_themes set color_a = '#C6764A', color_b = '#7A3A1C', color_c = '#E39A6A' where id = 'beast-mode';
-update public.site_themes set color_a = '#C8633F', color_b = '#6E2414', color_c = '#DE8558' where id = 'cardio-rush';
-update public.site_themes set color_a = '#C9974F', color_b = '#7A5424', color_c = '#E2B877' where id = 'sunrise-session';
-update public.site_themes set color_a = '#93A89E', color_b = '#3F524B', color_c = '#B9C6BE' where id = 'zen-stretch';
-update public.site_themes set color_a = '#A9A49E', color_b = '#4A4744', color_c = '#D0CAC3' where id = 'iron-steel';
-update public.site_themes set color_a = '#BE6C56', color_b = '#4E1B14', color_c = '#CC8068', tagline = 'After hours. Lights low, iron loud.' where id = 'night-grind';
-update public.site_themes set color_a = '#D27D42', color_b = '#7C3A14', color_c = '#EAA169' where id = 'hiit-blast';
-update public.site_themes set color_a = '#C9A18A', color_b = '#6E5446', color_c = '#E2C7B6' where id = 'yoga-flow';
-update public.site_themes set color_a = '#BDB6AE', color_b = '#5C5650', color_c = '#E4DED7' where id = 'silver-aura';
-update public.site_themes set color_a = '#C8A24F', color_b = '#6F5420', color_c = '#E6CB86' where id = 'golden-surge';
