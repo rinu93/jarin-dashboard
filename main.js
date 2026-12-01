@@ -1711,6 +1711,13 @@ showLoader('employee');
 const backdrop = createBackdrop('dashboard', { scrim: 'linear-gradient(rgba(11,9,8,.85),rgba(11,9,8,.9))' });
 backdrop.setConfig(DEFAULT_CONTENT);
 let authReelCfg = null;
+// Signing in: the card lifts away, then the dashboard settles in piece by piece.
+let authLeaving = null;
+function leaveAuth() {
+  document.querySelector('.auth-card')?.classList.add('leaving');
+  document.documentElement.classList.add('just-in'); setTimeout(() => document.documentElement.classList.remove('just-in'), 2600);
+  authLeaving = new Promise(r => setTimeout(r, 520)).then(() => { authLeaving = null; });
+}
 function mountAuthReel() {
   const el = document.getElementById('authReel'); if (!el) return;
   const cfg = authReelCfg; const on = cfg && cfg.dashboard !== false && (cfg.videos || []).some(v => v.enabled !== false);
@@ -2194,7 +2201,7 @@ document.addEventListener('submit', async e => {
     try {
       if (form.dataset.mode === 'signup') { const { data, error } = await supabase.auth.signUp({ email: v.email, password: v.password, options: { data: { full_name: v.name, portal: 'staff' }, emailRedirectTo: HOME + '/' } }); if (error) throw error; if (!data.session) { renderLogin('signin', `<div class="ok">Account created. Open the confirmation link sent to ${esc(v.email)}, then sign in.</div>`); return; } }
       else if (form.dataset.mode === 'forgot') { const { error } = await supabase.auth.resetPasswordForEmail(v.email, { redirectTo: HOME + '/' }); if (error) throw error; msg.innerHTML = `<div class="ok">If ${esc(v.email)} has an account, a reset link is on its way.</div>`; }
-      else { const { error } = await supabase.auth.signInWithPassword({ email: v.email, password: v.password }); if (error) throw error; }
+      else { const { error } = await supabase.auth.signInWithPassword({ email: v.email, password: v.password }); if (error) throw error; leaveAuth(); }
     } catch (err) { msg.innerHTML = `<div class="err">${esc(/Invalid login/i.test(err.message) ? 'That email and password don’t match. If you were invited, use the link in your invitation email, or reset your password.' : friendly(err))}</div>`; }
     finally { btn.disabled = false; }
     return;
@@ -2214,6 +2221,6 @@ else {
   supabase.auth.onAuthStateChange((event, s) => {
     if (event === 'PASSWORD_RECOVERY') { session = s; recovery = true; render(); return; }
     if (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') { session = s; return; }
-    setTimeout(() => onSession(s), 0);
+    setTimeout(() => (authLeaving || Promise.resolve()).then(() => onSession(s)), 0);
   });
 }
