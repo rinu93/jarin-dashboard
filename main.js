@@ -30,6 +30,7 @@ const VIEWS = [
   ['attendance', 'Check-ins', ALL],
   ['renewals', 'Renewals', ALL],
   ['enquiries', 'Enquiries', ['owner', 'manager', 'receptionist']],
+  ['hiring', 'Hiring', MGR],
   ['offers', 'Offers', ['owner', 'manager', 'receptionist']],
   ['finance', 'Income & Expenses', OWN],
   ['build', 'Building loan', OWN],
@@ -62,7 +63,7 @@ const DIRECT = { weightKg: 'weight_kg', trainerId: 'trainer_id', plan: 'plan', f
 const DEFAULT_SETTINGS = { gymName: BRAND, currency: '₹', memberPrefix: 'JFS-M', employeePrefix: 'JFS-E', ownerPrefix: 'JFS-O', registrationFee: 500, paidLeaves: 2, offerWindow: 30, reminder: 'Hi {name}, your {plan} membership at {gym} {when} on {date}. Renew at the front desk to keep training without a break!' };
 
 const S = { members: {}, attendance: {}, staff: {}, pay: {}, staffAtt: [], staffTargets: [], payroll: [], targets: {}, equipment: {}, offers: [], memberOffers: [], enquiries: [], expenses: [], requests: [], invitations: [], profiles: [], themes: [], themeCfg: null, content: contentFromRows([]), recovery: { set: false }, recoveryLog: [], settings: { ...DEFAULT_SETTINGS } };
-const ui = { mixPreview: null, enqSource: 'all', restore: null, as: '', meMonth: null, clientSeg: 'all', enqFilter: 'open', memberId: null, history: null, historyFor: null, q: '', memberFilter: 'all', attDate: null, attQ: '', renewSeg: 'due7', payMonth: null, finMonth: null, tMonth: null, staffMonth: null, eqFilter: 'all', staffView: null };
+const ui = { hireTab: 'pipeline', hireJob: 'all', hireQ: '', talentSeg: 'all', candId: null, msgCtx: null, jobAll: {}, mixPreview: null, enqSource: 'all', restore: null, as: '', meMonth: null, clientSeg: 'all', enqFilter: 'open', memberId: null, history: null, historyFor: null, q: '', memberFilter: 'all', attDate: null, attQ: '', renewSeg: 'due7', payMonth: null, finMonth: null, tMonth: null, staffMonth: null, eqFilter: 'all', staffView: null };
 let session = null, me = null, view = 'overview', loading = true, recovery = false;
 
 const $ = s => document.querySelector(s);
@@ -192,6 +193,7 @@ function payrollFor(staffId, month) {
    ====================================================================== */
 function friendly(error) {
   const msg = (error && (error.message || error.error_description)) || String(error);
+  if (/candidates_phone_key/.test(msg)) return 'An applicant with this phone number is already in the talent database. Search for them under Hiring → Talent database.';
   if (/OWNER_NOT_EMPLOYEE/.test(msg)) return 'The owner has a separate owner profile and can’t be linked to an employee record.';
   if (/OWNER_APPROVAL_REQUIRED/.test(msg)) return 'Personal details need the owner’s approval. Your change was not saved.';
   if (/row-level security|permission denied/i.test(msg)) return 'Your login doesn’t have permission for this. Ask the owner if you need access.';
@@ -244,6 +246,7 @@ async function loadAll() {
   backdrop.setConfig(S.content);
   if (isOwner()) { try { const [bs, be] = await Promise.all([q(supabase.from('build_settings').select('key,value')), q(supabase.from('build_expenses').select('*').order('sort').order('created_at'))]); S.build = { settings: Object.fromEntries((bs || []).map(r => [r.key, r.value])), expenses: be || [] }; } catch (e) { S.build = S.build || { settings: {}, expenses: [] }; } }
   if (st) S.settings = { gymName: st.gym_name, currency: st.currency, memberPrefix: st.member_prefix, employeePrefix: st.employee_prefix, ownerPrefix: st.owner_prefix || 'JFS-O', registrationFee: Number(st.registration_fee), paidLeaves: Number(st.paid_leaves_per_month), offerWindow: Number(st.renewal_offer_window_days), reminder: st.reminder };
+  if (isManager()) { try { await loadHire(); } catch (e) { S.hire = S.hire || { jobs: [], comments: [], cands: [], apps: [], events: [] }; } }
   if (view === 'member' && ui.memberId) await loadHistory(ui.memberId);
   loading = false; render();
 }
@@ -258,7 +261,7 @@ let channel = null;
 function subscribeLive() {
   if (channel) supabase.removeChannel(channel);
   channel = supabase.channel('jfs-live');
-  for (const t of ['members', 'payments', 'attendance', 'member_offers', 'change_requests', 'staff', 'staff_pay', 'staff_attendance', 'staff_targets', 'payroll', 'targets', 'equipment', 'service_logs', 'expenses', 'offers', 'enquiries', 'settings', 'invitations', 'profiles', 'site_themes', 'site_theme_config', 'site_content', 'build_settings', 'build_expenses'])
+  for (const t of ['members', 'payments', 'attendance', 'member_offers', 'change_requests', 'staff', 'staff_pay', 'staff_attendance', 'staff_targets', 'payroll', 'targets', 'equipment', 'service_logs', 'expenses', 'offers', 'enquiries', 'settings', 'invitations', 'profiles', 'site_themes', 'site_theme_config', 'site_content', 'build_settings', 'build_expenses', 'jobs', 'job_comments', 'candidates', 'applications', 'application_events'])
     channel.on('postgres_changes', { event: '*', schema: 'public', table: t }, scheduleReload);
   channel.subscribe();
 }
@@ -812,7 +815,7 @@ function updateMixPreview() {
   $('#mixCheck').innerHTML = r.ok ? `<span class="chip good">Readable</span> <span class="meta">Accent contrast ${r.onPage.toFixed(1)}:1 on the page, ${r.onButton.toFixed(1)}:1 on buttons.</span>` : `<span class="chip bad">Too dark to read</span> <span class="meta">The accent colour needs at least 4.5:1 contrast (now ${Math.min(r.onPage, r.onButton).toFixed(1)}:1). Pick a lighter accent.</span>`;
 }
 function mixForm(id) {
-  const m = id ? allMixes().find(x => x.id === id) : { name: '', tagline: '', a: '#E8A272', b: '#B86B3C', c: '#FF7A33', motion: 'ember', bpm: 128, daypart: 'any', enabled: true };
+  const m = id ? allMixes().find(x => x.id === id) : { name: '', tagline: '', a: '#C6764A', b: '#7A3A1C', c: '#E39A6A', motion: 'ember', bpm: 128, daypart: 'any', enabled: true };
   if (!m) return;
   openModal(id ? `Edit mix · ${m.name}` : 'New mix', `<canvas id="mixPrev" class="mix-prev" aria-hidden="true"></canvas><div id="mixCheck" style="margin:8px 0 4px"></div>` + fieldsHtml([
     { k: 'name', label: 'Mix name', req: true, ph: 'e.g. Leg Day Thunder' }, { k: 'tagline', label: 'Tagline', ph: 'One short line, shown on the website' },
@@ -856,7 +859,7 @@ function applyDashTheme() {
   }
   let c = document.getElementById('dashStage');
   if (!m) { for (const k of ['--accent', '--accent-2', '--accent-soft']) r.style.removeProperty(k); if (c) c.hidden = true; if (dashStage) dashStage.pause(); dashSig = ''; return; }
-  const ma = mute(m.a), mb = mute(m.b, { lo: .24, hi: .36 }); r.style.setProperty('--accent', ma); r.style.setProperty('--accent-2', mb); r.style.setProperty('--accent-soft', `color-mix(in srgb, ${ma} 14%, #050505)`);
+  const ma = mute(m.a), mb = mute(m.b, { lo: .24, hi: .36 }); r.style.setProperty('--accent', ma); r.style.setProperty('--accent-2', mb); r.style.setProperty('--accent-soft', `color-mix(in srgb, ${ma} 14%, #020202)`);
   if (!c) { c = document.createElement('canvas'); c.id = 'dashStage'; c.setAttribute('aria-hidden', 'true'); document.body.prepend(c); dashStage = createStage(c, { reduced: reducedMotion, maxDpr: 1 }); }
   c.hidden = false; const sig = [m.id, m.a, m.b, m.c, m.motion, m.bpm].join('|');
   if (sig !== dashSig) { dashSig = sig; dashStage.setMix(m); dashStage.play(); }
@@ -1156,8 +1159,8 @@ function vContent() {
   const c = S.content; const f = c.fees; const fmtT = t => { const [h, m] = String(t).split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`; };
   return header('Website content', 'Everything visitors read about plans, prices and services. Changes appear on the website and in the chat assistant within seconds.', `<a class="btn" href="${WEBSITE_URL}" target="_blank" rel="noopener">View website</a>`)
     + `<div class="grid2">`
-    + contentCard('fees', 'Fees', `<div class="kv"><span>Registration (one time)</span><b>${cm(f.registration)}</b><span>Personal trainer</span><b>${cm(f.ptMonthly)} / month</b><span>One-day trial pass</span><b>${f.trialPass ? cm(f.trialPass) : 'Free'}</b><span>Personal locker</span><b>${cm(f.locker)} / month</b><span>Top banner</span><b>${esc(f.banner || '—')}</b></div>`)
-    + contentCard('hours', 'Opening hours', `<div class="kv"><span>Open</span><b>${fmtT(c.hours.open)} – ${fmtT(c.hours.close)}</b><span>Closed on</span><b>${esc((c.hours.closed || []).join(', ') || 'Never')}</b><span>Note</span><b>${esc(c.hours.note || '—')}</b></div>`)
+    + contentCard('fees', 'Fees', `<div class="hkv"><span>Registration (one time)</span><b>${cm(f.registration)}</b><span>Personal trainer</span><b>${cm(f.ptMonthly)} / month</b><span>One-day trial pass</span><b>${f.trialPass ? cm(f.trialPass) : 'Free'}</b><span>Personal locker</span><b>${cm(f.locker)} / month</b><span>Top banner</span><b>${esc(f.banner || '—')}</b></div>`)
+    + contentCard('hours', 'Opening hours', `<div class="hkv"><span>Open</span><b>${fmtT(c.hours.open)} – ${fmtT(c.hours.close)}</b><span>Closed on</span><b>${esc((c.hours.closed || []).join(', ') || 'Never')}</b><span>Note</span><b>${esc(c.hours.note || '—')}</b></div>`)
     + `</div>`
     + `<section class="panel"><div class="panel-head"><h2>Membership plans</h2><div class="row-actions"><button class="btn sm primary" data-act="planEdit">Add plan</button><button class="btn sm" data-act="cReset" data-k="plans">Reset</button></div></div>
       <div class="tbl-wrap"><table><thead><tr><th>Plan</th><th class="num">Price</th><th class="num">Months</th><th class="num">Per month</th><th>Cult app</th><th>Badge</th><th>Status</th><th></th></tr></thead><tbody>
@@ -1358,7 +1361,261 @@ async function restoreRun() {
   r.result = data.inserted; toast('Restore finished'); await loadAll();
 }
 
-const VIEW_FN = { build: vBuild, recovery: vRecovery, content: vContent, themes: vThemes, backup: vBackup, overview: vOverview, approvals: vApprovals, me: vMe, clients: vClients, member: vMember, members: vMembers, attendance: vAttendance, renewals: vRenewals, enquiries: vEnquiries, offers: vOffers, finance: vFinance, payroll: vPayroll, staff: vStaff, targets: vTargets, equipment: vEquipment, team: vTeam };
+/* ======================================================================
+   Hiring (owner and managers): job posts, applicant pipeline, applicant profiles with a
+   timeline of notes, status changes and messages, interview invites, status-page access
+   codes, and a talent database of everyone who ever applied.
+   ====================================================================== */
+const JOB_TYPES = ['Full-time', 'Part-time', 'Contract', 'Freelance', 'Internship'];
+const JOB_STATES = ['Open', 'Paused', 'Closed'];
+const APP_STAGES = ['New', 'Screening', 'Interview', 'Offer', 'Hired'];
+const APP_CLOSED = ['On hold', 'Rejected', 'Withdrawn'];
+const APP_ALL = [...APP_STAGES, ...APP_CLOSED];
+const CAND_SOURCES = ['Website', 'Walk-in', 'Referral', 'Phone', 'WhatsApp', 'Social media', 'Other'];
+const STUDIO_PLACE = 'JARIN Fitness Studio, first floor, behind Vasanth & Co, Main Road, Thuckalay';
+const CAND_COLS = 'id,code,name,phone,email,city,experience_years,present_role,qualifications,links,about,resume_path,keep_on_file,source,rating,tags,notes,portal_pin_set_at,portal_last_login,created_at,updated_at';
+const H = () => S.hire || { jobs: [], comments: [], cands: [], apps: [], events: [] };
+const candById = id => H().cands.find(c => c.id === id);
+const jobById = id => H().jobs.find(j => j.id === id);
+const appsOf = cid => H().apps.filter(a => a.candidate_id === cid).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+const eventsOf = cid => H().events.filter(e => e.candidate_id === cid).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+const stageCls = s => ({ New: 'warn', Screening: 'neutral', Interview: 'good', Offer: 'good', Hired: 'good', 'On hold': 'neutral', Rejected: 'bad', Withdrawn: 'neutral' }[s] || 'neutral');
+const firstName = n => String(n || '').trim().split(/\s+/)[0] || 'there';
+const ago = ts => { const d = diffDays(today(), String(ts).slice(0, 10)); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d < 30 ? `${d} days ago` : fmtDate(String(ts).slice(0, 10)); };
+const whenText = ts => ts ? new Date(ts).toLocaleString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }) : '';
+const stars = n => n ? '★'.repeat(n) + '<span style="opacity:.25">' + '★'.repeat(5 - n) + '</span>' : '';
+const statusUrl = () => `${WEBSITE_URL}/#careers`;
+const mailLink = (to, subject, body) => to ? `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}` : '';
+const smsLink = (phone, body) => { let p = String(phone || '').replace(/\D/g, ''); if (p.length === 10) p = '91' + p; return p ? `sms:+${p}?&body=${encodeURIComponent(body)}` : ''; };
+
+const MSG_TPL = {
+  invite: ['Interview invite', (c, a) => `Hi ${firstName(c.name)}, thank you for applying for the ${a ? a.job_title : ''} role at ${S.settings.gymName}. We would like to meet you for an interview on ${a && a.interview_at ? whenText(a.interview_at) : '[date and time]'} at ${(a && a.interview_place) || STUDIO_PLACE}. Please bring your CV and certificates, and reply to confirm.`],
+  shortlist: ['Shortlisted', (c, a) => `Hi ${firstName(c.name)}, thanks for applying for the ${a ? a.job_title : ''} role at ${S.settings.gymName}. Your profile is shortlisted and our manager will call you soon.`],
+  offer: ['Offer', (c, a) => `Hi ${firstName(c.name)}, congratulations! We would like to offer you the ${a ? a.job_title : ''} role at ${S.settings.gymName}. Please reply or call us so we can go through the details and your joining date.`],
+  hold: ['On hold', (c, a) => `Hi ${firstName(c.name)}, thank you for your patience. Your application for ${a ? a.job_title : 'a role'} at ${S.settings.gymName} is on hold for now. We will get back to you as soon as we can.`],
+  regret: ['Not selected', (c, a) => `Hi ${firstName(c.name)}, thank you for your interest in the ${a ? a.job_title : ''} role at ${S.settings.gymName}. We have chosen another candidate this time, but we have kept your details on file and will contact you when a suitable role opens.`],
+  custom: ['Custom message', c => `Hi ${firstName(c.name)}, `],
+};
+
+function hireBoardCard(a) {
+  const c = candById(a.candidate_id); if (!c) return '';
+  return `<div class="hcard"><a class="who" href="#cand-${c.id}">${esc(c.name)}</a>
+    <div class="meta">${esc(a.job_title)}${c.experience_years != null ? ` · ${esc(String(Number(c.experience_years)))} yrs` : ''}${c.city ? ` · ${esc(c.city)}` : ''}</div>
+    <div class="meta">${esc(a.code)} · ${esc(ago(a.created_at))}${c.resume_path ? ' · 📄 CV' : ''}${c.rating ? ` · <span class="stars">${stars(c.rating)}</span>` : ''}</div>
+    ${a.status === 'Interview' && a.interview_at ? `<div class="meta" style="color:var(--good)">Interview ${esc(new Date(a.interview_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))}</div>` : ''}
+    <select class="field-inline" data-act-change="appStatus" data-id="${a.id}" aria-label="Status for ${esc(c.name)}">${APP_ALL.map(s => `<option ${s === a.status ? 'selected' : ''}>${s}</option>`).join('')}</select></div>`;
+}
+function vHiring() {
+  const h = H(); const tab = ui.hireTab || 'pipeline';
+  const apps = h.apps.filter(a => ui.hireJob === 'all' || (ui.hireJob === 'pool' ? !a.job_id : a.job_id === ui.hireJob));
+  const qq = (ui.hireQ || '').trim().toLowerCase();
+  const match = c => !qq || [c.name, c.phone, c.email, c.code, c.city, c.present_role, c.qualifications, (c.tags || []).join(' ')].some(x => String(x || '').toLowerCase().includes(qq));
+  const shown = apps.filter(a => { const c = candById(a.candidate_id); return c && match(c); });
+  const month = curMonth();
+  const tabs = `<div class="seg" role="group" aria-label="Hiring sections">${[['pipeline', 'Applicants', h.apps.filter(a => !APP_CLOSED.includes(a.status) && a.status !== 'Hired').length], ['jobs', 'Jobs', h.jobs.length], ['talent', 'Talent database', h.cands.length]].map(([k, l, n]) => `<button data-act="hireTab" data-v="${k}" aria-pressed="${tab === k}">${l} <span class="meta">${n}</span></button>`).join('')}</div>`;
+  const jobSel = `<select class="field-inline" data-act-change="hireJob" aria-label="Filter by job"><option value="all">All jobs</option>${h.jobs.map(j => `<option value="${j.id}" ${ui.hireJob === j.id ? 'selected' : ''}>${esc(j.title)}${j.status !== 'Open' ? ` (${esc(j.status)})` : ''}</option>`).join('')}<option value="pool" ${ui.hireJob === 'pool' ? 'selected' : ''}>Talent pool</option></select>`;
+  const search = `<input type="search" id="hireSearch" class="field-inline" placeholder="Search name, phone, skills" value="${esc(ui.hireQ || '')}" data-act-input="hireQ" aria-label="Search applicants">`;
+  let body = '';
+  if (tab === 'pipeline') {
+    body = `<div class="kpis">${kpi('New applicants', apps.filter(a => a.status === 'New').length, 'not reviewed yet', { alert: apps.some(a => a.status === 'New') })}${kpi('Interviews', apps.filter(a => a.status === 'Interview').length, 'scheduled or due')}${kpi('Offers out', apps.filter(a => a.status === 'Offer').length, 'waiting for a reply')}${kpi(`Hired · ${esc(fmtMonthS(month))}`, apps.filter(a => a.status === 'Hired' && mKey(String(a.updated_at).slice(0, 10)) === month).length, 'joined the team')}</div>
+      <section class="panel"><div class="toolbar">${jobSel}${search}</div>
+      <div class="board">${APP_STAGES.map(st => { const col = shown.filter(a => a.status === st); return `<div class="bcol"><div class="bcol-h"><span class="chip ${stageCls(st)}">${esc(st)}</span><span class="meta">${col.length}</span></div>${col.map(hireBoardCard).join('') || '<div class="empty sm">Nobody here</div>'}</div>`; }).join('')}</div>
+      ${shown.some(a => APP_CLOSED.includes(a.status)) ? `<details class="closed-apps"><summary>On hold, not selected or withdrawn <span class="meta">${shown.filter(a => APP_CLOSED.includes(a.status)).length}</span></summary><div class="board board-flat">${shown.filter(a => APP_CLOSED.includes(a.status)).map(hireBoardCard).join('')}</div></details>` : ''}
+      ${h.apps.length ? '' : '<div class="empty">No applications yet. They arrive here as soon as someone applies on the website’s Careers section.</div>'}</section>`;
+  } else if (tab === 'jobs') {
+    body = h.jobs.map(j => {
+      const ja = h.apps.filter(a => a.job_id === j.id); const cm = h.comments.filter(c => c.job_id === j.id).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+      const showAll = (ui.jobAll || {})[j.id]; const list = showAll ? cm : cm.slice(-3);
+      return `<section class="panel job-p"><div class="panel-head"><div><h2>${esc(j.title)}</h2><div class="meta">${esc([j.employment_type, j.openings + (j.openings === 1 ? ' opening' : ' openings'), j.shift, j.salary].filter(Boolean).join(' · '))}</div></div>
+        <div class="actions"><select class="field-inline" data-act-change="jobState" data-id="${j.id}" aria-label="Status of ${esc(j.title)}">${JOB_STATES.map(s => `<option ${s === j.status ? 'selected' : ''}>${s}</option>`).join('')}</select><span class="chip ${j.status === 'Open' ? 'good' : j.status === 'Paused' ? 'warn' : 'neutral'}">${j.status === 'Open' ? 'On the website' : 'Hidden'}</span><button class="btn sm" data-act="editJob" data-id="${j.id}">Edit</button>${isOwner() ? `<button class="btn sm danger" data-act="delJob" data-id="${j.id}">Delete</button>` : ''}</div></div>
+        ${j.summary ? `<p class="meta" style="margin:0 0 10px">${esc(j.summary)}</p>` : ''}
+        <div class="stage-row">${APP_ALL.filter(s => ja.some(a => a.status === s)).map(s => `<span class="chip ${stageCls(s)}">${esc(s)} ${ja.filter(a => a.status === s).length}</span>`).join('') || '<span class="meta">No applicants yet</span>'}${ja.length ? `<button class="btn sm" data-act="jobApplicants" data-id="${j.id}">View ${ja.length} applicant${ja.length === 1 ? '' : 's'}</button>` : ''}</div>
+        <div class="comments"><h3>Team comments${cm.length > 3 ? ` <button class="btn sm" data-act="jobAll" data-id="${j.id}">${showAll ? 'Show fewer' : `Show all ${cm.length}`}</button>` : ''}</h3>
+          ${list.map(c => `<div class="cmt"><b>${esc(c.author_name || 'Staff')}</b><span class="meta"> · ${esc(ago(c.created_at))}</span><p>${esc(c.body)}</p></div>`).join('') || '<div class="meta">No comments yet. Discuss the role, the shortlist or the salary here.</div>'}
+          <div class="cmt-add"><input class="field-inline" id="jc_${j.id}" maxlength="2000" placeholder="Add a comment for the team" aria-label="Comment on ${esc(j.title)}"><button class="btn sm primary" data-act="jobComment" data-id="${j.id}">Post</button></div></div></section>`;
+    }).join('') || '<section class="panel"><div class="empty">No jobs yet. Add one and it appears on the website’s Careers section while it is Open.</div></section>';
+  } else {
+    const seg = ui.talentSeg || 'all';
+    const rows = h.cands.filter(match).filter(c => seg === 'all' || (seg === 'keep' && c.keep_on_file) || (seg === 'cv' && c.resume_path) || (seg === 'hired' && appsOf(c.id).some(a => a.status === 'Hired')))
+      .sort((a, b) => String(b.updated_at || b.created_at).localeCompare(String(a.updated_at || a.created_at)));
+    body = `<section class="panel"><div class="toolbar"><div class="seg" role="group" aria-label="Filter">${[['all', 'Everyone'], ['keep', 'Kept on file'], ['cv', 'With CV'], ['hired', 'Hired']].map(([k, l]) => `<button data-act="talentSeg" data-v="${k}" aria-pressed="${seg === k}">${l}</button>`).join('')}</div>${search}<button class="btn sm" data-act="talentCsv">Export CSV</button></div>
+      <div class="tbl-wrap"><table><thead><tr><th>ID</th><th>Name</th><th>Town</th><th>Experience</th><th>Applied for</th><th>Source</th><th>Last update</th></tr></thead><tbody>
+      ${rows.map(c => `<tr><td><a class="mid who" href="#cand-${c.id}">${esc(c.code)}</a></td><td><a class="who" href="#cand-${c.id}">${esc(c.name)}</a><div class="meta">${esc(c.phone)}${c.email ? ' · ' + esc(c.email) : ''}</div>${c.rating ? `<div class="stars">${stars(c.rating)}</div>` : ''}</td><td>${esc(c.city || '—')}</td><td>${c.experience_years != null ? esc(String(Number(c.experience_years))) + ' yrs' : '—'}${c.present_role ? `<div class="meta">${esc(c.present_role)}</div>` : ''}</td>
+        <td>${appsOf(c.id).map(a => `<div><span class="chip ${stageCls(a.status)}">${esc(a.status)}</span> ${esc(a.job_title)}</div>`).join('')}</td><td>${esc(c.source)}${c.keep_on_file ? '' : '<div class="meta">Not kept on file</div>'}</td><td>${esc(ago(c.updated_at || c.created_at))}</td></tr>`).join('')}
+      </tbody></table>${rows.length ? '' : '<div class="empty">Nobody matches. Everyone who applies, and anyone you add, is kept here for future openings.</div>'}</div></section>`;
+  }
+  const act = tab === 'jobs' ? '<button class="btn primary" data-act="addJob">Add job</button>' : '<button class="btn primary" data-act="addCand">Add applicant</button>';
+  return header('Hiring', 'Open jobs show on the website’s Careers section. Applications arrive here.', act) + `<div class="toolbar" style="margin-bottom:14px">${tabs}</div>` + body;
+}
+
+const EV_ICON = { applied: '📥', note: '📝', status: '🔁', message: '💬', invite: '📅', credentials: '🔑' };
+function vCandidate() {
+  const c = candById(ui.candId);
+  if (!c) return header('Applicant', '') + `<section class="panel"><div class="empty">${S.hire ? 'This applicant was not found. They may have been deleted.' : 'Loading…'}</div><a class="btn" href="#hiring">Back to Hiring</a></section>`;
+  const apps = appsOf(c.id); const evs = eventsOf(c.id);
+  const wa = waLink(c.phone, `Hi ${firstName(c.name)}, this is ${S.settings.gymName} about your job application.`);
+  const row = (l, v) => v ? `<div class="hkv"><span>${esc(l)}</span><div>${v}</div></div>` : '';
+  const link = v => /^https?:\/\//i.test(v) ? `<a href="${esc(v)}" target="_blank" rel="noopener noreferrer">${esc(v)}</a>` : esc(v);
+  return header(c.name, `<span class="mid">${esc(c.code)}</span> · ${esc(c.phone)}${c.email ? ' · ' + esc(c.email) : ''}`,
+    `<a class="btn" href="#hiring">Back</a>${wa ? `<a class="btn" href="${wa}" target="_blank" rel="noopener">WhatsApp</a>` : ''}<a class="btn" href="tel:${esc(c.phone)}">Call</a><button class="btn" data-act="candMsg" data-id="${c.id}">Message</button><button class="btn primary" data-act="candAccess" data-id="${c.id}">${c.portal_pin_set_at ? 'New access code' : 'Send access code'}</button>`)
+    + `<div class="grid2"><div>
+      <section class="panel"><div class="panel-head"><h2>Applications</h2><button class="btn sm" data-act="candApply" data-id="${c.id}">Add to another job</button></div>
+        ${apps.map(a => `<div class="app-row"><div><b>${esc(a.job_title)}</b><div class="meta">${esc(a.code)} · applied ${esc(ago(a.created_at))}</div>${a.cover_note ? `<p class="meta" style="margin:6px 0 0">${esc(a.cover_note)}</p>` : ''}
+          ${a.status === 'Interview' && a.interview_at ? `<div class="meta" style="color:var(--good);margin-top:4px">Interview ${esc(whenText(a.interview_at))}${a.interview_place ? ' · ' + esc(a.interview_place) : ''}</div>` : ''}</div>
+          <div class="actions"><select class="field-inline" data-act-change="appStatus" data-id="${a.id}" aria-label="Status">${APP_ALL.map(s => `<option ${s === a.status ? 'selected' : ''}>${s}</option>`).join('')}</select><button class="btn sm" data-act="appInvite" data-id="${a.id}">${a.interview_at ? 'Reschedule' : 'Invite to interview'}</button><button class="btn sm" data-act="candMsg" data-id="${c.id}" data-app="${a.id}">Message</button></div></div>`).join('') || '<div class="empty">No applications.</div>'}</section>
+      <section class="panel"><div class="panel-head"><h2>Profile</h2><div class="actions">${c.resume_path ? `<button class="btn sm primary" data-act="openCv" data-id="${c.id}">Open CV</button>` : ''}<button class="btn sm" data-act="editCand" data-id="${c.id}">Edit</button></div></div>
+        ${row('Town', esc(c.city || ''))}${row('Experience', c.experience_years != null ? esc(String(Number(c.experience_years))) + ' years' : '')}${row('Current role', esc(c.present_role || ''))}${row('Qualifications', esc(c.qualifications || ''))}${row('Links', c.links ? link(c.links) : '')}${row('About', esc(c.about || ''))}${row('Source', esc(c.source))}${row('Tags', (c.tags || []).map(t => `<span class="chip neutral">${esc(t)}</span>`).join(' '))}${row('Private notes', esc(c.notes || ''))}
+        <div class="hkv"><span>Rating</span><div><select class="field-inline" data-act-change="candRating" data-id="${c.id}" aria-label="Rating">${[0, 1, 2, 3, 4, 5].map(n => `<option value="${n}" ${Number(c.rating || 0) === n ? 'selected' : ''}>${n ? '★'.repeat(n) : 'Not rated'}</option>`).join('')}</select></div></div>
+        <div class="hkv"><span>Talent database</span><div><label class="switch"><input type="checkbox" data-act-change="candKeep" data-id="${c.id}" ${c.keep_on_file ? 'checked' : ''}><span>${c.keep_on_file ? 'Kept on file for future roles' : 'Not kept on file'}</span></label></div></div>
+        <div class="hkv"><span>Status page</span><div>${c.portal_pin_set_at ? `Access code sent ${esc(ago(c.portal_pin_set_at))}${c.portal_last_login ? ` · last checked ${esc(ago(c.portal_last_login))}` : ' · not used yet'}` : 'No access code yet'}</div></div>
+        <div class="row-actions" style="margin-top:12px"><button class="btn sm danger" data-act="delCand" data-id="${c.id}">Delete applicant</button></div></section></div>
+      <section class="panel"><h2>Timeline</h2>
+        <div class="cmt-add"><textarea class="field-inline" id="candNote" maxlength="4000" rows="2" placeholder="Add a note: call outcome, interview feedback, salary talk…" aria-label="Add a note"></textarea><button class="btn sm primary" data-act="candNote" data-id="${c.id}">Add note</button></div>
+        <div class="htl">${evs.map(e => `<div class="htl-i ${e.kind}"><span class="htl-ic" aria-hidden="true">${EV_ICON[e.kind] || '•'}</span><div><div class="meta"><b>${esc(e.author_name || (e.kind === 'applied' ? 'Website' : 'System'))}</b> · ${esc(new Date(e.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))}${e.visible_to_candidate ? ' · <span class="chip good">Shown to applicant</span>' : ''}</div><p>${esc(e.body || '')}</p></div></div>`).join('') || '<div class="empty">Nothing yet.</div>'}</div></section></div>`;
+}
+
+function jobForm(id) {
+  const j = id ? jobById(id) : null;
+  const v = j ? { ...j, responsibilities: (j.responsibilities || []).join('\n'), requirements: (j.requirements || []).join('\n'), perks: (j.perks || []).join('\n') } : { employment_type: 'Full-time', openings: 1, status: 'Open', sort: H().jobs.length + 1, salary: 'Discussed at interview' };
+  openModal(j ? 'Edit job' : 'Add job', fieldsHtml([
+    { k: 'title', label: 'Job title', req: true, full: true }, { k: 'department', label: 'Team' },
+    { k: 'employment_type', label: 'Type', type: 'select', options: JOB_TYPES }, { k: 'openings', label: 'Openings', type: 'number', step: 1 },
+    { k: 'status', label: 'Status', type: 'select', options: [['Open', 'Open: show on the website'], ['Paused', 'Paused: hidden, keep applicants'], ['Closed', 'Closed: filled or cancelled']] },
+    { k: 'shift', label: 'Shift or hours', full: true }, { k: 'salary', label: 'Salary (shown on the website; leave empty to hide)', full: true },
+    { k: 'summary', label: 'Summary', type: 'textarea', full: true },
+    { k: 'responsibilities', label: 'What they will do (one per line)', type: 'textarea', full: true },
+    { k: 'requirements', label: 'What they need (one per line)', type: 'textarea', full: true },
+    { k: 'perks', label: 'What they get (one per line)', type: 'textarea', full: true },
+    { k: 'sort', label: 'Order on the website', type: 'number', step: 1 },
+  ], v), { submitLabel: j ? 'Save job' : 'Add job', submit: f => {
+    const lines = s => String(s || '').split('\n').map(x => x.trim()).filter(Boolean).slice(0, 20);
+    if (!f.title) { toast('Enter a job title.'); return; }
+    const row = { title: f.title, department: f.department || null, employment_type: f.employment_type, openings: Math.max(0, Math.round(Number(f.openings) || 0)), status: f.status, shift: f.shift || null, salary: f.salary || null, summary: f.summary || null, responsibilities: lines(f.responsibilities), requirements: lines(f.requirements), perks: lines(f.perks), sort: Math.round(Number(f.sort) || 0) };
+    return mutate(() => q(j ? supabase.from('jobs').update(row).eq('id', j.id) : supabase.from('jobs').insert(row)), j ? 'Job saved' : (row.status === 'Open' ? 'Job added and live on the website' : 'Job added'));
+  } });
+}
+function candForm(id, jobId) {
+  const c = id ? candById(id) : null;
+  const open = H().jobs.filter(j => j.status !== 'Closed');
+  const fields = [
+    { k: 'name', label: 'Full name', req: true }, { k: 'phone', label: 'Phone', req: true, type: 'tel' }, { k: 'email', label: 'Email', type: 'email' }, { k: 'city', label: 'Town or city' },
+    { k: 'experience_years', label: 'Years of experience', type: 'number', step: 0.5 }, { k: 'present_role', label: 'Current or last role' },
+    { k: 'qualifications', label: 'Qualifications and certifications', full: true }, { k: 'links', label: 'Portfolio or profile link', full: true },
+    { k: 'about', label: 'About them', type: 'textarea', full: true }, { k: 'source', label: 'Source', type: 'select', options: CAND_SOURCES },
+    { k: 'tags', label: 'Tags (comma separated)', ph: 'female trainer, Malayalam, weekends' }, { k: 'notes', label: 'Private notes', type: 'textarea', full: true },
+    { k: 'keep_on_file', label: 'Keep in the talent database for future openings', type: 'checkbox', full: true },
+  ];
+  if (!c) fields.unshift({ k: 'job', label: 'Applying for', type: 'select', full: true, options: [...open.map(j => [j.id, j.title]), ['', 'Talent pool (no specific job)']] });
+  const v = c ? { ...c, tags: (c.tags || []).join(', ') } : { job: jobId || (open[0] && open[0].id) || '', source: 'Walk-in', keep_on_file: true };
+  openModal(c ? 'Edit applicant' : 'Add applicant', fieldsHtml(fields, v), { submitLabel: c ? 'Save' : 'Add applicant', submit: async f => {
+    if (!f.name || String(f.phone).replace(/\D/g, '').length < 8) { toast('Enter a name and a phone number with at least 8 digits.'); return; }
+    const row = { name: f.name, phone: f.phone, email: f.email || null, city: f.city || null, experience_years: f.experience_years === '' ? null : Number(f.experience_years), present_role: f.present_role || null, qualifications: f.qualifications || null, links: f.links || null, about: f.about || null, source: f.source, tags: String(f.tags || '').split(',').map(x => x.trim()).filter(Boolean).slice(0, 12), notes: f.notes || null, keep_on_file: !!f.keep_on_file };
+    if (c) return mutate(() => q(supabase.from('candidates').update(row).eq('id', c.id)), 'Applicant saved');
+    let newId = null;
+    const ok = await mutate(async () => {
+      const [cand] = await q(supabase.from('candidates').insert(row).select('id'));
+      const j = f.job ? jobById(f.job) : null;
+      const [app] = await q(supabase.from('applications').insert({ candidate_id: cand.id, job_id: j ? j.id : null, job_title: j ? j.title : 'Talent pool', cover_note: row.about }).select('id'));
+      await q(supabase.from('application_events').insert({ candidate_id: cand.id, application_id: app.id, kind: 'applied', body: `Added by staff (${row.source})` }));
+      newId = cand.id;
+    }, 'Applicant added');
+    if (ok && newId) location.hash = 'cand-' + newId;
+  } });
+}
+function inviteForm(appId) {
+  const a = H().apps.find(x => x.id === appId); const c = a && candById(a.candidate_id); if (!a || !c) return;
+  const d = a.interview_at ? new Date(a.interview_at) : null; const pad = n => String(n).padStart(2, '0');
+  openModal(`Interview: ${c.name}`, fieldsHtml([
+    { k: 'date', label: 'Date', type: 'date', req: true }, { k: 'time', label: 'Time', type: 'time', req: true },
+    { k: 'place', label: 'Place', full: true }, { k: 'show', label: 'Show the interview on the applicant’s status page', type: 'checkbox', full: true },
+  ], { date: d ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` : addDays(today(), 2), time: d ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : '11:00', place: a.interview_place || STUDIO_PLACE, show: true }), { submitLabel: 'Save and write invite', submit: async f => {
+    if (!f.date || !f.time) { toast('Pick a date and time.'); return; }
+    const at = new Date(`${f.date}T${f.time}`); const upd = { status: 'Interview', interview_at: at.toISOString(), interview_place: f.place || STUDIO_PLACE };
+    const ok = await mutate(async () => {
+      await q(supabase.from('applications').update(upd).eq('id', a.id));
+      await q(supabase.from('application_events').insert({ candidate_id: c.id, application_id: a.id, kind: 'invite', body: `Interview for ${a.job_title} on ${whenText(upd.interview_at)} at ${upd.interview_place}.`, visible_to_candidate: !!f.show }));
+    }, 'Interview scheduled');
+    if (ok) sendModal(c, MSG_TPL.invite[1](c, { ...a, ...upd }), `Interview for ${a.job_title} · ${S.settings.gymName}`);
+  } });
+}
+function msgForm(candId, appId) {
+  const c = candById(candId); if (!c) return; const a = (appId && H().apps.find(x => x.id === appId)) || appsOf(c.id)[0] || null;
+  ui.msgCtx = { candId, appId: a && a.id };
+  const tpl = a ? ({ Screening: 'shortlist', Interview: 'invite', Offer: 'offer', 'On hold': 'hold', Rejected: 'regret' }[a.status] || 'custom') : 'custom';
+  openModal(`Message ${c.name}`, fieldsHtml([
+    { k: 'tpl', label: 'Template', type: 'select', full: true, options: Object.entries(MSG_TPL).map(([k, [l]]) => [k, l]) },
+    { k: 'body', label: 'Message', type: 'textarea', req: true, full: true },
+    { k: 'show', label: 'Also show this message on the applicant’s status page', type: 'checkbox', full: true },
+  ], { tpl, body: MSG_TPL[tpl][1](c, a), show: tpl !== 'custom' }), { submitLabel: 'Save and choose how to send', submit: async f => {
+    if (!f.body) { toast('Write a message first.'); return; }
+    const ok = await mutate(() => q(supabase.from('application_events').insert({ candidate_id: c.id, application_id: a ? a.id : null, kind: 'message', body: f.body, visible_to_candidate: !!f.show })), 'Message saved to the timeline');
+    if (ok) sendModal(c, f.body, `${a ? a.job_title + ' · ' : ''}${S.settings.gymName}`);
+  } });
+}
+// The dashboard never sends messages itself: these buttons open WhatsApp, email or SMS with the text ready.
+function sendModal(c, body, subject, extra = '') {
+  const wa = waLink(c.phone, body), ml = mailLink(c.email, subject, body), sms = smsLink(c.phone, body);
+  openModal(`Send to ${c.name}`, `${extra}<p class="meta">Choose how to send it. Your app opens with the message ready; check it and press send.</p><div class="msg-preview">${esc(body)}</div>
+    <div class="send-row">${wa ? `<a class="btn primary" href="${wa}" target="_blank" rel="noopener">WhatsApp</a>` : ''}${ml ? `<a class="btn" href="${ml}">Email</a>` : ''}${sms ? `<a class="btn" href="${sms}">SMS</a>` : ''}<button type="button" class="btn" data-act="copyText" data-text="${esc(body)}">Copy</button></div>`);
+}
+function accessForm(candId) {
+  const c = candById(candId); if (!c) return;
+  openModal(c.portal_pin_set_at ? 'Create a new access code?' : 'Send status-page access', `<p>${esc(c.name)} can sign in on the website’s Careers section with their ID <b>${esc(c.code)}</b> and a 6-digit access code to see their application status, interview time and your messages.</p>${c.portal_pin_set_at ? '<p class="meta">Their old code stops working.</p>' : ''}<p class="meta">The code is shown once. Only a scrambled copy is stored.</p>`, { submitLabel: 'Create access code', submit: async () => {
+    try {
+      const r = await q(supabase.rpc('candidate_issue_code', { p_candidate: c.id }));
+      if (!r || !r.ok) { toast('Could not create a code. Only the owner and managers can do this.'); return; }
+      const body = `Hi ${firstName(c.name)}, you can check your job application at ${S.settings.gymName} any time: ${statusUrl()}\nYour ID: ${r.code}\nAccess code: ${r.pin}\nPlease keep this code private.`;
+      sendModal(c, body, `Your application status · ${S.settings.gymName}`, `<div class="code-box"><span>ID</span><b>${esc(r.code)}</b><span>Access code</span><b>${esc(r.pin)}</b></div>`);
+      loadAll().catch(() => {});
+    } catch (e) { toast(friendly(e)); }
+  } });
+}
+const HIRE_ACT = {
+  hireTab: d => { ui.hireTab = d.v; render(); },
+  talentSeg: d => { ui.talentSeg = d.v; render(); },
+  addJob: () => jobForm(), editJob: d => jobForm(d.id),
+  delJob: d => { const j = jobById(d.id); if (j) openModal('Delete job?', `<p>This removes <b>${esc(j.title)}</b> and its comments. Applicants stay in the talent database. To stop showing it, you can set it to Closed instead.</p>`, { danger: true, submitLabel: 'Delete job', submit: () => mutate(() => q(supabase.from('jobs').delete().eq('id', j.id)), 'Job deleted') }); },
+  jobApplicants: d => { ui.hireJob = d.id; ui.hireTab = 'pipeline'; render(); },
+  jobAll: d => { ui.jobAll = { ...(ui.jobAll || {}), [d.id]: !(ui.jobAll || {})[d.id] }; render(); },
+  jobComment: d => { const el = document.getElementById('jc_' + d.id); const body = el && el.value.trim(); if (!body) { toast('Write a comment first.'); return; } mutate(() => q(supabase.from('job_comments').insert({ job_id: d.id, body })), 'Comment posted'); },
+  addCand: () => candForm(null, ui.hireJob !== 'all' && ui.hireJob !== 'pool' ? ui.hireJob : null), editCand: d => candForm(d.id),
+  candApply: d => { const c = candById(d.id); const have = appsOf(d.id).map(a => a.job_id); const open = H().jobs.filter(j => j.status !== 'Closed' && !have.includes(j.id)); if (!c) return; if (!open.length) { toast('They have already applied for every open job.'); return; }
+    openModal(`Add ${c.name} to a job`, fieldsHtml([{ k: 'job', label: 'Job', type: 'select', full: true, options: open.map(j => [j.id, j.title]) }]), { submitLabel: 'Add', submit: f => { const j = jobById(f.job); return mutate(async () => { const [app] = await q(supabase.from('applications').insert({ candidate_id: c.id, job_id: j.id, job_title: j.title }).select('id')); await q(supabase.from('application_events').insert({ candidate_id: c.id, application_id: app.id, kind: 'applied', body: `Added to ${j.title} by staff` })); }, `Added to ${j.title}`); } }); },
+  candNote: d => { const el = $('#candNote'); const body = el && el.value.trim(); if (!body) { toast('Write a note first.'); return; } mutate(() => q(supabase.from('application_events').insert({ candidate_id: d.id, kind: 'note', body })), 'Note added'); },
+  candMsg: d => msgForm(d.id, d.app), appInvite: d => inviteForm(d.id), candAccess: d => accessForm(d.id),
+  openCv: async d => { const c = candById(d.id); if (!c || !c.resume_path) return; const w = window.open('', '_blank');
+    const { data, error } = await supabase.storage.from('resumes').createSignedUrl(c.resume_path, 300);
+    if (error || !data) { if (w) w.close(); toast('Could not open the CV. It may have been removed.'); return; } if (w) w.location = data.signedUrl; else location.href = data.signedUrl; },
+  delCand: d => { const c = candById(d.id); if (c) openModal('Delete applicant?', `<p>This permanently removes <b>${esc(c.name)}</b>, all their applications, notes and their CV. To keep them for later, switch “Kept on file” instead.</p>`, { danger: true, submitLabel: 'Delete', submit: async () => { const ok = await mutate(async () => { if (c.resume_path) await supabase.storage.from('resumes').remove([c.resume_path]); await q(supabase.from('candidates').delete().eq('id', c.id)); }, 'Applicant deleted'); if (ok) location.hash = 'hiring'; } }); },
+  copyText: async d => { try { await navigator.clipboard.writeText(d.text); toast('Copied'); } catch (e) { toast('Copy failed; select the text and copy it.'); } },
+  talentCsv: () => { const rows = [['ID', 'Name', 'Phone', 'Email', 'Town', 'Experience (yrs)', 'Current role', 'Qualifications', 'Links', 'Source', 'Kept on file', 'Rating', 'Tags', 'Applications', 'First applied', 'Last update']];
+    for (const c of H().cands) rows.push([c.code, c.name, c.phone, c.email || '', c.city || '', c.experience_years ?? '', c.present_role || '', c.qualifications || '', c.links || '', c.source, c.keep_on_file ? 'Yes' : 'No', c.rating || '', (c.tags || []).join('; '), appsOf(c.id).map(a => `${a.job_title}: ${a.status}`).join('; '), String(c.created_at).slice(0, 10), String(c.updated_at || c.created_at).slice(0, 10)]);
+    download(`JARIN-talent-database-${today()}.csv`, toCsv(rows)); },
+};
+// change events from the Hiring screens; returns true when handled
+function hireChange(el) {
+  const a = el.dataset && el.dataset.actChange;
+  if (el.id === 'f_tpl' && ui.msgCtx) { const c = candById(ui.msgCtx.candId); const ap = H().apps.find(x => x.id === ui.msgCtx.appId) || null; const t = MSG_TPL[el.value]; if (c && t) { $('#f_body').value = t[1](c, ap); const sh = $('#f_show'); if (sh) sh.checked = el.value !== 'custom'; } return true; }
+  if (a === 'hireJob') { ui.hireJob = el.value; render(); return true; }
+  if (a === 'appStatus') { const ap = H().apps.find(x => x.id === el.dataset.id); if (!ap) return true; if (el.value === 'Interview' && !ap.interview_at) { el.value = ap.status; inviteForm(ap.id); return true; }
+    const to = el.value; mutate(() => q(supabase.from('applications').update({ status: to }).eq('id', ap.id)), `Moved to ${to}`).then(ok => { if (ok && ['Screening', 'Offer', 'Rejected', 'On hold'].includes(to)) { const c = candById(ap.candidate_id); if (c) msgForm(c.id, ap.id); } }); return true; }
+  if (a === 'jobState') { mutate(() => q(supabase.from('jobs').update({ status: el.value }).eq('id', el.dataset.id)), el.value === 'Open' ? 'Job is live on the website' : `Job ${el.value.toLowerCase()} and hidden from the website`); return true; }
+  if (a === 'candRating') { mutate(() => q(supabase.from('candidates').update({ rating: Number(el.value) || null }).eq('id', el.dataset.id)), 'Rating saved'); return true; }
+  if (a === 'candKeep') { mutate(() => q(supabase.from('candidates').update({ keep_on_file: el.checked }).eq('id', el.dataset.id)), el.checked ? 'Kept in the talent database' : 'Marked as not kept on file'); return true; }
+  return false;
+}
+async function loadHire() {
+  const [jobs, comments, cands, apps, events] = await Promise.all([
+    q(supabase.from('jobs').select('*').order('sort').order('created_at')),
+    q(supabase.from('job_comments').select('*').order('created_at')),
+    q(supabase.from('candidates').select(CAND_COLS).order('created_at', { ascending: false }).limit(5000)),
+    q(supabase.from('applications').select('*').order('created_at', { ascending: false }).limit(5000)),
+    q(supabase.from('application_events').select('*').order('created_at', { ascending: false }).limit(10000)),
+  ]);
+  S.hire = { jobs, comments, cands, apps, events };
+}
+
+const VIEW_FN = { hiring: vHiring, candidate: vCandidate, build: vBuild, recovery: vRecovery, content: vContent, themes: vThemes, backup: vBackup, overview: vOverview, approvals: vApprovals, me: vMe, clients: vClients, member: vMember, members: vMembers, attendance: vAttendance, renewals: vRenewals, enquiries: vEnquiries, offers: vOffers, finance: vFinance, payroll: vPayroll, staff: vStaff, targets: vTargets, equipment: vEquipment, team: vTeam };
 
 /* ======================================================================
    App shell & auth screens
@@ -1382,7 +1639,7 @@ function renderApp() {
   const recent = isOwner() ? S.recoveryLog.find(r => r.ok && ['set_login', 'reset_link'].includes(r.action) && diffDays(today(), String(r.at).slice(0, 10)) <= 14) : null;
   main.innerHTML = (recent ? `<div class="banner warn">On ${esc(fmtDate(String(recent.at).slice(0, 10)))}, ${esc(recent.manager_name || 'a manager')} used your recovery PIN (${recent.action === 'set_login' ? 'changed your login' : 'sent a password reset link'}). If you didn’t ask for this, change your PIN in <a href="#team">Logins &amp; Access</a>.</div>` : '') + (needPw ? `<div class="banner" style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><span>You signed in with an email link. Set a password so you can sign in normally next time.</span><button class="btn sm primary" data-act="setPassword">Set password</button></div>` : '') + (loading ? '<div class="empty">Loading your gym records…</div>' : VIEW_FN[view]());
   const rb = renewalBuckets();
-  const badges = { renewals: rb.due7.length, equipment: list('equipment').filter(e => eqState(e).cls === 'bad').length, enquiries: S.enquiries.filter(e => e.status === 'New').length, approvals: isOwner() ? pendingApprovals() : 0, team: S.profiles.filter(p => p.role === 'pending' && p.portal !== 'member').length };
+  const badges = { renewals: rb.due7.length, equipment: list('equipment').filter(e => eqState(e).cls === 'bad').length, enquiries: S.enquiries.filter(e => e.status === 'New').length, hiring: isManager() && S.hire ? S.hire.apps.filter(a => a.status === 'New').length : 0, approvals: isOwner() ? pendingApprovals() : 0, team: S.profiles.filter(p => p.role === 'pending' && p.portal !== 'member').length };
   renderNav(badges);
   mountThemeStage(); applyDashTheme(); viewChanged();
   document.body.classList.remove('authpage');
@@ -1408,7 +1665,7 @@ const DOCK_LABEL = { overview: 'Home', members: 'Members', attendance: 'Check-in
 const VIEW_PHOTO = k => { const ids = Object.keys(GYM_PHOTOS); const i = VIEWS.findIndex(v => v[0] === k); return ids[(i < 0 ? 0 : i) % ids.length]; };
 const svgI = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 function renderNav(badges) {
-  const cur = view === 'member' ? 'members' : view;
+  const cur = view === 'member' ? 'members' : view === 'candidate' ? 'hiring' : view;
   const mine = (DOCK_FOR[myRole()] || DOCK_FOR.receptionist).filter(allowed).slice(0, 4);
   const inDock = mine.includes(cur);
   $('#dock').innerHTML = `<span class="dock-lens" aria-hidden="true"></span>` + mine.map(k => `<a href="#${k}" data-nav="dock" ${k === cur ? 'aria-current="page"' : ''}>${svgI(DOCK_ICON[k] || DOCK_ICON.overview)}<span>${esc(DOCK_LABEL[k] || (VIEWS.find(v => v[0] === k) || [])[1] || k)}</span>${badges[k] ? `<i class="count">${badges[k]}</i>` : ''}</a>`).join('')
@@ -1497,8 +1754,10 @@ function render() {
 function route() {
   const h = location.hash.slice(1);
   if (h.startsWith('member-')) { view = 'member'; const id = h.slice(7); if (ui.memberId !== id) { ui.memberId = id; ui.history = null; ui.historyFor = null; } if (session && !loading) loadHistory(id).then(render); }
-  else view = VIEW_FN[h] && h !== 'member' ? h : 'overview';
-  if (me && view !== 'member' && !allowed(view)) view = 'overview';
+  else if (h.startsWith('cand-')) { view = 'candidate'; ui.candId = h.slice(5); }
+  else view = VIEW_FN[h] && h !== 'member' && h !== 'candidate' ? h : 'overview';
+  if (me && view === 'candidate' && !isManager()) view = 'overview';
+  if (me && view !== 'member' && view !== 'candidate' && !allowed(view)) view = 'overview';
   render(); window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
@@ -1872,17 +2131,19 @@ const ACT = {
   closeModal: () => closeModal(),
 };
 
+Object.assign(ACT, HIRE_ACT);
 document.addEventListener('click', e => {
   const auth = e.target.closest('[data-auth]'); if (auth) { e.preventDefault(); renderLogin(auth.dataset.auth); return; }
   const el = e.target.closest('[data-act]'); if (!el) return;
   if (el.dataset.act === 'overlay') { if (e.target === el) closeModal(); return; }
   const fn = ACT[el.dataset.act]; if (fn) { e.preventDefault(); fn(el.dataset); }
 });
-document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.actInput === 'bSearch') { ui.bf.q = e.target.value; render(); } });
+document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.actInput === 'bSearch') { ui.bf.q = e.target.value; render(); } if (e.target.dataset && e.target.dataset.actInput === 'hireQ') { ui.hireQ = e.target.value; render(); } });
 document.addEventListener('change', e => {
   if (e.target.id === 'restoreFile' && e.target.files[0]) { restoreRead(e.target.files[0]); return; }
   if (e.target.id === 'bFile' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; buildUpload(f); return; }
   const el = e.target; const a = el.dataset && el.dataset.actChange;
+  if (hireChange(el)) return;
   if (a === 'viewAs') { ui.as = el.value; render(); return; }
   if (a === 'mixEnabled') { const on = el.checked; if (!on && allMixes().filter(m => m.enabled).length <= 1) { el.checked = true; toast('Keep at least one mix playing.'); return; } mutate(() => q(supabase.from('site_themes').update({ enabled: on }).eq('id', el.dataset.id)), on ? 'Mix is playing on the website' : 'Mix taken off the website'); return; }
   if (a === 'myTheme') { try { if (el.value) localStorage.setItem(dashKey(), el.value); else localStorage.removeItem(dashKey()); } catch (e) { /* ignore */ } applyDashTheme(); toast('Your dashboard theme is saved on this device'); return; }

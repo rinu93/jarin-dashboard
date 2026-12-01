@@ -10,18 +10,18 @@ const CACHE = 'jarin-logo-reel';
 // The intro sits on a photo of the JARIN building; the logo animation glows straight on it, with a soft dark halo behind.
 const WALL = 'exterior-night';
 const CSS = `html.jl-on,html.jl-on body{overflow:hidden}
-.jl{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;overflow:hidden;background:#050505;
+.jl{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;overflow:hidden;background:#020202;
   -webkit-backdrop-filter:blur(30px) saturate(1.6);backdrop-filter:blur(30px) saturate(1.6);
   transition:background-color .9s cubic-bezier(.4,0,.2,1),-webkit-backdrop-filter 1s cubic-bezier(.4,0,.2,1),backdrop-filter 1s cubic-bezier(.4,0,.2,1),opacity .6s ease}
-.jl-wp{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transform:scale(1.1);filter:saturate(.6) brightness(.7);transition:opacity 1.4s ease,transform 12s cubic-bezier(.2,.6,.2,1)}
+.jl-wp{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 25%;opacity:0;transform:scale(1.1);filter:saturate(.8) brightness(.9);transition:opacity 1.4s ease,transform 12s cubic-bezier(.2,.6,.2,1)}
 .jl-wp.on{opacity:1;transform:scale(1)}
-.jl-shade{position:absolute;inset:0;background:radial-gradient(38% 34% at 50% 48%,rgba(5,5,5,.78),rgba(5,5,5,.35) 70%,rgba(5,5,5,.75));pointer-events:none}
+.jl-shade{position:absolute;inset:0;background:radial-gradient(38% 34% at 50% 50%,rgba(5,5,5,.8),rgba(5,5,5,.3) 70%,rgba(5,5,5,.55));pointer-events:none}
 .jl-card{position:relative;z-index:2;width:min(420px,84vw);display:grid;justify-items:center;gap:14px;transition:transform 1.1s cubic-bezier(.2,.7,.2,1),opacity .8s ease,filter .9s ease}
 .jl-reel{width:100%;aspect-ratio:1;-webkit-mask-image:radial-gradient(closest-side,#000 62%,transparent 100%);mask-image:radial-gradient(closest-side,#000 62%,transparent 100%)}
 .jl-reel video{width:100%;height:100%;object-fit:cover;display:block;mix-blend-mode:screen;transition:opacity .35s ease}
 .jl-reel.swap video{opacity:0}
 .jl-bar{width:70%;height:2px;border-radius:2px;background:rgba(244,235,226,.14);overflow:hidden;transition:opacity .4s}
-.jl-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#8A5A38,#E3C3A5)}
+.jl-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#8C4422,#EBB48F)}
 .jl-bar i.run{animation:jl-bar linear forwards}
 @keyframes jl-bar{to{width:100%}}
 .jl-card{animation:jl-in 1.1s cubic-bezier(.2,.8,.2,1) .15s both}
