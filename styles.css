@@ -546,17 +546,17 @@ a{color:#D9A273}
 .logo .wm b,.brand .wordmark b{color:#C98A55!important;font-weight:900;text-transform:uppercase;text-shadow:0 2px 12px rgba(0,0,0,.85)}
 .logo .wm small,.brand .wordmark small{color:#FFFFFF!important;font-weight:700;text-shadow:0 1px 8px rgba(0,0,0,.9)}
 .tile{flex:none;display:grid;place-items:center;width:60px;height:60px;border-radius:15px;overflow:hidden;background:linear-gradient(160deg,#1d1d1f,#0a0a0b);border:1px solid rgba(201,138,85,.65);box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 10px 24px -10px rgba(0,0,0,.95)}
-.tile .mark{width:42px!important;height:auto;transform-origin:50% 100%}
+.tile .mark{width:34px!important;height:auto;transform-origin:50% 100%}
 .tile .mark :is(.m1,.m2){animation:none!important}
 @media (prefers-reduced-motion:no-preference){
   .tile .mark{animation:jfs-bounce 1.5s infinite}
   :is(.logo,.brand):hover .tile .mark{animation-duration:.9s}
 }
 @keyframes jfs-bounce{
-  0%{transform:translateY(2px) scale(1.07,.9);animation-timing-function:cubic-bezier(.2,.6,.4,1)}
+  0%{transform:translateY(5%) scale(1.06,.92);animation-timing-function:cubic-bezier(.2,.6,.4,1)}
   14%{transform:translateY(0) scale(1);animation-timing-function:cubic-bezier(.2,.6,.4,1)}
-  48%{transform:translateY(-8px) scale(.97,1.04);animation-timing-function:cubic-bezier(.6,0,.8,.4)}
-  86%{transform:translateY(1px) scale(1);animation-timing-function:ease-out}
-  100%{transform:translateY(2px) scale(1.07,.9)}}
+  48%{transform:translateY(-15%) scale(.98,1.03);animation-timing-function:cubic-bezier(.6,0,.8,.4)}
+  86%{transform:translateY(3%) scale(1);animation-timing-function:ease-out}
+  100%{transform:translateY(5%) scale(1.06,.92)}}
 .brand.pill{background:none!important;border:0!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;padding:2px 0!important;gap:12px}
-@media (max-width:760px){.brand .tile{width:48px;height:48px;border-radius:12px}.brand .tile .mark{width:34px!important}}
+@media (max-width:760px){.brand .tile{width:48px;height:48px;border-radius:12px}.brand .tile .mark{width:28px!important}}
