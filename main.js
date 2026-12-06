@@ -252,8 +252,10 @@ async function loadHistory(id) {
   catch (e) { ui.history = []; }
   ui.historyFor = id;
 }
-let reloadTimer = null;
-function scheduleReload() { clearTimeout(reloadTimer); reloadTimer = setTimeout(() => loadAll().catch(e => toast(friendly(e))), 400); }
+let reloadTimer = null, quietUntil = 0;
+// Live updates from other screens reload the data. The echo of this screen's own save is skipped,
+// because mutate() has just reloaded everything itself.
+function scheduleReload() { if (Date.now() < quietUntil) return; clearTimeout(reloadTimer); reloadTimer = setTimeout(() => loadAll().catch(e => toast(friendly(e))), 400); }
 let channel = null;
 function subscribeLive() {
   if (channel) supabase.removeChannel(channel);
@@ -263,7 +265,12 @@ function subscribeLive() {
   channel.subscribe();
 }
 async function mutate(work, okMsg) {
-  try { await work(); if (okMsg) toast(okMsg); await loadAll(); return true; }
+  try {
+    await work(); if (okMsg) toast(okMsg);
+    quietUntil = Date.now() + 60000; clearTimeout(reloadTimer);
+    try { await loadAll(); } finally { quietUntil = Date.now() + 1500; }
+    return true;
+  }
   catch (e) { toast(friendly(e)); return false; }
 }
 const numOrNull = v => v === '' || v == null ? null : Number(v);
@@ -1607,7 +1614,7 @@ function authCard(inner) {
   root.innerHTML = `<div class="auth"><div class="auth-card"><div class="auth-reel" id="authReel" aria-hidden="true"></div><img class="auth-logo" src="${logoUrl}" alt="${BRAND} – ${TAGLINE}" width="1000" height="375"><div class="meta" style="font-size:13px;font-weight:600">Employee Dashboard</div>${inner}<a class="meta" href="${WEBSITE_URL}" style="text-decoration:none">Go to the JARIN website</a></div></div>`;
 }
 showLoader('employee');
-const backdrop = createBackdrop('dashboard', { scrim: 'linear-gradient(rgba(11,9,8,.85),rgba(11,9,8,.9))' });
+const backdrop = createBackdrop('dashboard', { scrim: 'linear-gradient(rgba(11,9,8,.85),rgba(11,9,8,.9))', still: true });
 backdrop.setConfig(DEFAULT_CONTENT);
 let authReelCfg = null;
 // Signing in: the card lifts away, then the dashboard settles in piece by piece.

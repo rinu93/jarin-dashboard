@@ -1,5 +1,5 @@
-// Intro screen: plays the owner's chosen JARIN logo animation every time a page opens
-// (website, Employee login, Member login), for the length the owner set, then dissolves
+// Intro screen: plays the owner's chosen JARIN logo animation the first time a screen opens in a
+// browser tab (website, Employee login, Member login), for the length the owner set, then dissolves
 // through frosted glass into the page. Settings: Employee Dashboard → Themes → Logo animations.
 // Shared by the website, the Member portal and the Employee Dashboard. Keep copies in sync.
 import { DEFAULT_CONTENT, LOGO_VIDEOS, introFor } from './content.js';
@@ -42,6 +42,9 @@ const writeCache = v => { try { localStorage.setItem(CACHE, JSON.stringify(v)); 
 // screen: 'website' | 'employee' | 'member'. Returns a promise that resolves when the page is revealed.
 export function showLoader(screen = 'website') {
   if (document.querySelector('.jl')) return Promise.resolve();
+  // Once per tab: reloads and return visits in the same tab open straight to the page.
+  const SEEN = 'jarin-intro-' + screen;
+  try { if (sessionStorage.getItem(SEEN)) return Promise.resolve(); sessionStorage.setItem(SEEN, '1'); } catch { /* storage off: play it */ }
   const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
   const el = document.createElement('div');
   el.className = 'jl'; el.setAttribute('role', 'img'); el.setAttribute('aria-label', 'JARIN Fitness Studio');
@@ -89,7 +92,9 @@ export function showLoader(screen = 'website') {
   // Use the owner's latest settings; fall back to the last ones seen on this device, then the defaults.
   let started = false;
   const go = rc => { if (!started) { started = true; start(rc); } };
-  setTimeout(() => go(readCache() || DEFAULT_CONTENT.logo_reel), 900);
+  // Settings seen on this device start at once (the fresh copy is saved for next time); a first visit waits briefly for them.
+  const cached = readCache();
+  if (cached) go(cached); else setTimeout(() => go(DEFAULT_CONTENT.logo_reel), 900);
   if (configured) supabase.from('site_content').select('value').eq('key', 'logo_reel').maybeSingle()
     .then(({ data }) => { const rc = data ? data.value : DEFAULT_CONTENT.logo_reel; writeCache(rc); go(rc); }, () => go(readCache() || DEFAULT_CONTENT.logo_reel));
   else go(DEFAULT_CONTENT.logo_reel);

@@ -3,6 +3,7 @@
 // pan, tilt) and dissolves into the next. Only transform and opacity animate, so phones stay smooth. Pages can also jump to a photo with a
 // transition of their own: 'blur' (website and dashboard dock) or 'circle' (Member portal and the
 // dashboard menu), which opens the new photo from where the person tapped.
+// Screens people sit on all day (the Employee Dashboard) pass still: true: photos dissolve but hold still.
 // Shared by the website, the Member portal and the Employee Dashboard. Keep copies in sync.
 import { photoReel, PORTRAIT_PHOTOS } from './content.js';
 
@@ -20,12 +21,14 @@ const CSS = `.bd{position:fixed;inset:0;z-index:-3;overflow:hidden;background:#0
 .bd::after{content:"";position:absolute;inset:0;z-index:3;background:var(--bd-scrim,linear-gradient(90deg,rgba(11,9,8,.82),rgba(11,9,8,.5) 60%,rgba(11,9,8,.38)),linear-gradient(0deg,rgba(11,9,8,.7),transparent 45%))}
 @media (orientation:portrait){.bd img[data-v=""],.bd img[data-v="-sm"]{object-position:var(--bd-x,50%) 50%}
   .bd img[data-id=exterior-blue]{--bd-x:52%}.bd img[data-id=floor]{--bd-x:58%}.bd img[data-id=strength]{--bd-x:50%}.bd img[data-id=barbell]{--bd-x:40%}.bd img[data-id=dumbbells]{--bd-x:62%}.bd img[data-id=cardio]{--bd-x:35%}.bd img[data-id=machines]{--bd-x:45%}.bd img[data-id=reception]{--bd-x:70%}}
-@media (prefers-reduced-motion: reduce){.bd img.kb{animation:none}}`;
+@media (prefers-reduced-motion: reduce){.bd img.kb{animation:none}}
+.bd.still img.kb{animation:none}`;
 
-export function createBackdrop(site, { scrim } = {}) {
+export function createBackdrop(site, { scrim, still = false } = {}) {
   const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
   const el = document.createElement('div'); el.className = 'bd'; el.setAttribute('aria-hidden', 'true');
   if (scrim) el.style.setProperty('--bd-scrim', scrim);
+  if (still) el.classList.add('still');
   el.innerHTML = '<img alt="" decoding="async"><img alt="" decoding="async">';
   document.body.prepend(el);
   const [a, b] = el.querySelectorAll('img');
