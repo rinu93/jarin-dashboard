@@ -2,7 +2,7 @@
 
 Staff-only dashboard: members, enquiries (with chatbot transcripts), attendance, payroll with leave and
 loss of pay, targets, expenses vs income, building loan, equipment, hiring (jobs, applicants and a talent
-database), website content and themes, team logins, and Excel backup and restore.
+database), website content, gym photos and logo animations, team logins, and Excel backup and restore.
 Roles: Owner/Admin, Manager, Trainer, Receptionist.
 
 ## 1. Database (Supabase)
@@ -36,13 +36,13 @@ then invite staff from **Team & logins**. An owner who accepts another invitatio
 - **Restore**: drop a backup file, check the preview counts, confirm. Rows that already exist are skipped, never overwritten,
   and member / employee codes continue from the highest restored code. Restored members are credited to the Owner who restored them.
 
-## Website content, offers and themes (Owner and Manager)
+## Website content, offers, photos and logo (Owner and Manager)
 - **Website content:** plans, fees, benefits, extra services, opening hours, hero facts and terms shown on the website.
   "Reset" goes back to the JARIN fee guide values.
 - **Offers:** type (seasonal, students, special packages, referral rewards), badge, highlight, start and end dates, and
   price rows written as `Plan | old price | offer price`.
-- **Themes & visuals:** workout themes for the website background, the Employee Dashboard theme (same as website, one
-  theme for everyone, each person picks, or plain), and which logo animations rotate.
+- **Photos & logo:** which gym photos play in the moving background (website, Member portal and dashboard), how
+  often they change, and which logo animations open each page.
 
 ## IDs, owner profile and recovery
 - IDs are automatic: members **JFS-M-0001**, employees **JFS-E-0001**, owner **JFS-O-0001** (prefixes in Gym settings).

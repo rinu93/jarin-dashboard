@@ -597,7 +597,7 @@ language plpgsql security definer set search_path = public as $$
 declare
   t text; n int; cols text; counts jsonb := '{}'::jsonb;
   tables text[] := array['staff','staff_pay','staff_attendance','staff_targets','payroll','members','payments','attendance',
-                         'member_history','member_offers','targets','equipment','service_logs','expenses','offers','enquiries','site_themes','site_content','build_settings','build_expenses'];
+                         'member_history','member_offers','targets','equipment','service_logs','expenses','offers','enquiries','site_content','build_settings','build_expenses'];
 begin
   if not public.is_owner() then return json_build_object('ok', false, 'reason', 'not_owner'); end if;
   perform set_config('jfs.restoring', 'on', true);
@@ -782,82 +782,19 @@ do $$ declare f text; begin
     execute format('revoke execute on function public.%s from public, anon, authenticated', f);
   end loop;
 end $$;
--- =========================== WEBSITE THEMES ("workout mixes") ===========================
--- The website background rotates through these mixes. The owner manages them from the
--- Employee Dashboard → Website themes. Anyone can read enabled mixes; only the owner edits.
-create table if not exists public.site_themes (
-  id         text primary key check (id ~ '^[a-z0-9-]{2,40}$'),
-  name       text not null check (char_length(name) between 1 and 40),
-  tagline    text check (tagline is null or char_length(tagline) <= 90),
-  color_a    text not null check (color_a ~ '^#[0-9A-Fa-f]{6}$'),
-  color_b    text not null check (color_b ~ '^#[0-9A-Fa-f]{6}$'),
-  color_c    text not null check (color_c ~ '^#[0-9A-Fa-f]{6}$'),
-  motion     text not null default 'ember' check (motion in ('ember','pulse','flow','grid','aurora','bolt','breath','aura')),
-  bpm        int  not null default 120 check (bpm between 50 and 200),
-  daypart    text not null default 'any' check (daypart in ('any','morning','midday','evening','night')),
-  enabled    boolean not null default true,
-  sort       int  not null default 0,
-  builtin    boolean not null default false,
-  updated_at timestamptz not null default now(),
-  updated_by uuid default auth.uid()
-);
-create table if not exists public.site_theme_config (
-  id               int primary key default 1 check (id = 1),
-  mode             text not null default 'rotate' check (mode in ('rotate','pinned','daypart')),
-  interval_sec     int  not null default 40 check (interval_sec between 10 and 3600),
-  pinned           text references public.site_themes(id) on delete set null,
-  visitor_controls boolean not null default true,
-  dashboard_mode   text not null default 'follow' check (dashboard_mode in ('follow','fixed','personal','off')),
-  dashboard_theme  text references public.site_themes(id) on delete set null,
-  updated_at       timestamptz not null default now()
-);
-insert into public.site_themes (id, name, tagline, color_a, color_b, color_c, motion, bpm, daypart, sort, builtin) values
-  ('beast-mode',      'Beast Mode',      'Heavy compound lifts. Copper heat.',      '#C6764A', '#7A3A1C', '#E39A6A', 'ember',  138, 'evening', 1, true),
-  ('cardio-rush',     'Cardio Rush',     'Intervals, sprints and a racing heart.',  '#C8633F', '#6E2414', '#DE8558', 'pulse',  165, 'morning', 2, true),
-  ('sunrise-session', 'Sunrise Session', 'First light, first rep.',                 '#C9974F', '#7A5424', '#E2B877', 'aurora', 108, 'morning', 3, true),
-  ('zen-stretch',     'Zen Stretch',     'Mobility, breath and recovery.',          '#93A89E', '#3F524B', '#B9C6BE', 'flow',    72, 'midday',  4, true),
-  ('iron-steel',      'Iron & Steel',    'Cold steel, clean form.',                 '#A9A49E', '#4A4744', '#D0CAC3', 'pulse',  120, 'midday',  5, true),
-  ('night-grind',     'Night Grind',     'After hours. Lights low, iron loud.',         '#BE6C56', '#4E1B14', '#CC8068', 'grid',   128, 'night',   6, true)
-on conflict (id) do nothing;
-insert into public.site_theme_config (id) values (1) on conflict (id) do nothing;
-
+-- =========================== UPDATE STAMPS ===========================
+-- Stamps updated_at (and updated_by) on editable website tables.
+-- The old "workout mixes" theme tables were removed in December 2026; the drops keep
+-- re-runs of this file in step with the live database.
+drop table if exists public.site_theme_config;
+drop table if exists public.site_themes;
 create or replace function public.stamp_theme() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   new.updated_at := now();
-  if tg_table_name = 'site_themes' and auth.uid() is not null then new.updated_by := auth.uid(); end if;
   return new;
 end $$;
-revoke execute on function public.stamp_theme() from public, anon, authenticated;
-drop trigger if exists stamp_site_themes on public.site_themes;
-create trigger stamp_site_themes before insert or update on public.site_themes for each row execute function public.stamp_theme();
-drop trigger if exists stamp_site_theme_config on public.site_theme_config;
-create trigger stamp_site_theme_config before update on public.site_theme_config for each row execute function public.stamp_theme();
-
-alter table public.site_themes enable row level security;
-alter table public.site_theme_config enable row level security;
-drop policy if exists themes_public_read on public.site_themes;
-create policy themes_public_read on public.site_themes for select to anon, authenticated using (enabled or public.is_manager());
-drop policy if exists themes_owner_write on public.site_themes;
-drop policy if exists themes_manager_write on public.site_themes;
-create policy themes_manager_write on public.site_themes for all to authenticated using (public.is_manager()) with check (public.is_manager());
-drop policy if exists theme_config_read on public.site_theme_config;
-create policy theme_config_read on public.site_theme_config for select to anon, authenticated using (true);
-drop policy if exists theme_config_write on public.site_theme_config;
-create policy theme_config_write on public.site_theme_config for update to authenticated using (public.is_manager()) with check (public.is_manager());
-grant select on public.site_themes, public.site_theme_config to anon, authenticated;
-grant insert, update, delete on public.site_themes to authenticated;
-grant update on public.site_theme_config to authenticated;
-do $$ declare t text; begin
-  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
-    foreach t in array array['site_themes','site_theme_config'] loop
-      if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
-        execute format('alter publication supabase_realtime add table public.%I', t);
-      end if;
-    end loop;
-  end if;
-end $$;
--- =========================== WEBSITE CONTENT & MORE THEMES ===========================
+-- =========================== WEBSITE CONTENT ===========================
 -- Website content the owner and manager can edit from the Employee Dashboard → Website content.
 create table if not exists public.site_content (
   key        text primary key check (key in ('facts','fees','plans','benefits','services','terms','hours','logo_reel','photo_reel')),
@@ -885,14 +822,6 @@ insert into public.site_content (key, value) values
 ('hours', '{"open":"06:00","close":"22:30","closed":[],"note":""}'),
 ('logo_reel', '{"enabled":true,"dashboard":true,"videos":[{"id":"ember-aura","name":"Ember Aura","enabled":true},{"id":"iron-lock","name":"Iron Lock","enabled":true},{"id":"rep-pulse","name":"Rep Pulse","enabled":true}]}')
 on conflict (key) do nothing;
-
--- Themes: four more built-in mixes
-insert into public.site_themes (id, name, tagline, color_a, color_b, color_c, motion, bpm, daypart, sort, builtin) values
-  ('hiit-blast',   'HIIT Blast',   'Forty seconds on, twenty off. Go.',  '#D27D42', '#7C3A14', '#EAA169', 'bolt',   175, 'morning', 7,  true),
-  ('yoga-flow',    'Yoga Flow',    'Breathe in, lengthen, breathe out.', '#C9A18A', '#6E5446', '#E2C7B6', 'breath',  56, 'morning', 8,  true),
-  ('silver-aura',  'Silver Aura',  'Calm mind. Instinct takes over.',    '#BDB6AE', '#5C5650', '#E4DED7', 'aura',    96, 'night',   9,  true),
-  ('golden-surge', 'Golden Surge', 'Power up past your limit.',          '#C8A24F', '#6F5420', '#E6CB86', 'aura',   150, 'evening', 10, true)
-on conflict (id) do nothing;
 
 do $$ declare t text; begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then

@@ -4,4 +4,6 @@ export const BRAND = 'JARIN Fitness Studio';
 export const TAGLINE = 'Glow up. Lift up. Level up.';
 // The two half-barbells from the JARIN logo, redrawn as a vector so they stay sharp at any size.
 export const MARK = `<svg class="mark" viewBox="180 160 460 430" aria-hidden="true"><g class="m1"><path d="M190 245h18v53h-2a16 16 0 0 1-16-16z"/><path d="M245 185h17v172a17 17 0 0 1-17-17z"/><path d="M298 170h18v202a18 18 0 0 1-18-18z"/><rect x="316" y="262" width="250" height="18"/></g><g class="m2"><rect x="255" y="468" width="250" height="18"/><path d="M505 375h16v202a16 16 0 0 1-16-16z"/><path d="M558 390h17v155a17 17 0 0 1-17 17z"/><path d="M612 450h3a14 14 0 0 1 14 14v39h-17z"/></g></svg>`;
-export const LOCKUP = `${MARK}<div class="wordmark"><b>JARIN</b><small>FITNESS STUDIO</small></div>`;
+// The header logo: the barbell sits in its own copper-edged tile and bounces there while the page is open.
+export const TILE = `<span class="tile">${MARK}</span>`;
+export const LOCKUP = `${TILE}<div class="wordmark"><b>JARIN</b><small>FITNESS STUDIO</small></div>`;

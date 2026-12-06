@@ -2,7 +2,6 @@ import './styles.css';
 import { WEBSITE_URL } from './config.js';
 import { logoUrl, BRAND, LOCKUP, TAGLINE } from './brand.js';
 import { supabase, configured } from './supabase.js';
-import { MOTIONS, DAYPARTS, DEFAULT_MIXES, fromRow, configFromRow, playlist, createStage, readability, daypartNow, mute } from './mixes.js';
 import { DEFAULT_CONTENT, contentFromRows, OFFER_KINDS, LOGO_VIDEOS, WEEK, INTRO_SCREENS, introFor, GYM_PHOTOS, PHOTO_SITES, photoReel, PAGE_PHOTOS, PAGE_NAMES } from './content.js';
 import { mountReel } from './reel.js';
 import { showLoader } from './loader.js';
@@ -40,7 +39,7 @@ const VIEWS = [
   ['equipment', 'Equipment', ALL],
   ['team', 'Logins & Access', OWN],
   ['content', 'Website content', MGR],
-  ['themes', 'Themes & visuals', MGR],
+  ['themes', 'Photos & logo', MGR],
   ['recovery', 'Owner recovery', ['manager']],
   ['backup', 'Backup & restore', OWN],
 ];
@@ -62,8 +61,8 @@ const PERSONAL = { name: 'name', phone: 'phone', email: 'email', heightCm: 'heig
 const DIRECT = { weightKg: 'weight_kg', trainerId: 'trainer_id', plan: 'plan', fee: 'fee', expiryDate: 'expiry_date', frozen: 'frozen', offer: 'offer' };
 const DEFAULT_SETTINGS = { gymName: BRAND, currency: '₹', memberPrefix: 'JFS-M', employeePrefix: 'JFS-E', ownerPrefix: 'JFS-O', registrationFee: 500, paidLeaves: 2, offerWindow: 30, reminder: 'Hi {name}, your {plan} membership at {gym} {when} on {date}. Renew at the front desk to keep training without a break!' };
 
-const S = { members: {}, attendance: {}, staff: {}, pay: {}, staffAtt: [], staffTargets: [], payroll: [], targets: {}, equipment: {}, offers: [], memberOffers: [], enquiries: [], expenses: [], requests: [], invitations: [], profiles: [], themes: [], themeCfg: null, content: contentFromRows([]), recovery: { set: false }, recoveryLog: [], settings: { ...DEFAULT_SETTINGS } };
-const ui = { hireTab: 'pipeline', hireJob: 'all', hireQ: '', talentSeg: 'all', candId: null, msgCtx: null, jobAll: {}, mixPreview: null, enqSource: 'all', restore: null, as: '', meMonth: null, clientSeg: 'all', enqFilter: 'open', memberId: null, history: null, historyFor: null, q: '', memberFilter: 'all', attDate: null, attQ: '', renewSeg: 'due7', payMonth: null, finMonth: null, tMonth: null, staffMonth: null, eqFilter: 'all', staffView: null };
+const S = { members: {}, attendance: {}, staff: {}, pay: {}, staffAtt: [], staffTargets: [], payroll: [], targets: {}, equipment: {}, offers: [], memberOffers: [], enquiries: [], expenses: [], requests: [], invitations: [], profiles: [], content: contentFromRows([]), recovery: { set: false }, recoveryLog: [], settings: { ...DEFAULT_SETTINGS } };
+const ui = { hireTab: 'pipeline', hireJob: 'all', hireQ: '', talentSeg: 'all', candId: null, msgCtx: null, jobAll: {}, enqSource: 'all', restore: null, as: '', meMonth: null, clientSeg: 'all', enqFilter: 'open', memberId: null, history: null, historyFor: null, q: '', memberFilter: 'all', attDate: null, attQ: '', renewSeg: 'due7', payMonth: null, finMonth: null, tMonth: null, staffMonth: null, eqFilter: 'all', staffView: null };
 let session = null, me = null, view = 'overview', loading = true, recovery = false;
 
 const $ = s => document.querySelector(s);
@@ -205,7 +204,7 @@ async function q(promise) { const { data, error } = await promise; if (error) th
 
 async function loadAll() {
   const since = addDays(today(), -400);
-  const [mem, pay, att, eq, logs, tg, st, staff, spay, satt, stg, prl, offers, moff, enq, exp, req, inv, prof, themes, tcfg, content, recStatus, recLog] = await Promise.all([
+  const [mem, pay, att, eq, logs, tg, st, staff, spay, satt, stg, prl, offers, moff, enq, exp, req, inv, prof, content, recStatus, recLog] = await Promise.all([
     q(supabase.from('members').select('*')),
     q(supabase.from('payments').select('*')),
     q(supabase.from('attendance').select('id,member_id,visit_date,visit_time').gte('visit_date', since).limit(100000)),
@@ -225,8 +224,6 @@ async function loadAll() {
     q(supabase.from('change_requests').select('*').order('created_at', { ascending: false }).limit(300)),
     isOwner() ? q(supabase.from('invitations').select('*').order('created_at', { ascending: false })) : [],
     isOwner() ? q(supabase.from('profiles').select('*').order('created_at')) : [],
-    q(supabase.from('site_themes').select('*').order('sort')).catch(() => []),
-    q(supabase.from('site_theme_config').select('*').eq('id', 1).maybeSingle()).catch(() => null),
     q(supabase.from('site_content').select('key,value')).catch(() => []),
     q(supabase.rpc('recovery_status')).catch(() => null),
     isOwner() ? q(supabase.from('recovery_log').select('*').order('at', { ascending: false }).limit(30)).catch(() => []) : [],
@@ -242,7 +239,7 @@ async function loadAll() {
   const T = {}; for (const t of tg) T[t.month] = { revenue: t.revenue, newMembers: t.new_members, renewals: t.renewals, checkins: t.checkins };
   const SF = {}; for (const s of staff) SF[s.id] = { code: s.employee_code || '', name: s.name, title: s.role, phone: s.phone, email: s.email, joinDate: s.join_date, shift: s.shift, weeklyOff: s.weekly_off, active: s.active, notes: s.notes, profileId: s.profile_id };
   const P = {}; for (const p of spay) P[p.staff_id] = Number(p.monthly_salary);
-  Object.assign(S, { members: M, attendance: A, equipment: E, targets: T, staff: SF, pay: P, staffAtt: satt, staffTargets: stg, payroll: prl, offers, memberOffers: moff, enquiries: enq, expenses: exp, requests: req, invitations: inv, profiles: prof, themes: (themes || []).map(fromRow), themeCfg: configFromRow(tcfg), content: contentFromRows(content), recovery: recStatus || { set: false }, recoveryLog: recLog || [] });
+  Object.assign(S, { members: M, attendance: A, equipment: E, targets: T, staff: SF, pay: P, staffAtt: satt, staffTargets: stg, payroll: prl, offers, memberOffers: moff, enquiries: enq, expenses: exp, requests: req, invitations: inv, profiles: prof, content: contentFromRows(content), recovery: recStatus || { set: false }, recoveryLog: recLog || [] });
   backdrop.setConfig(S.content);
   if (isOwner()) { try { const [bs, be] = await Promise.all([q(supabase.from('build_settings').select('key,value')), q(supabase.from('build_expenses').select('*').order('sort').order('created_at'))]); S.build = { settings: Object.fromEntries((bs || []).map(r => [r.key, r.value])), expenses: be || [] }; } catch (e) { S.build = S.build || { settings: {}, expenses: [] }; } }
   if (st) S.settings = { gymName: st.gym_name, currency: st.currency, memberPrefix: st.member_prefix, employeePrefix: st.employee_prefix, ownerPrefix: st.owner_prefix || 'JFS-O', registrationFee: Number(st.registration_fee), paidLeaves: Number(st.paid_leaves_per_month), offerWindow: Number(st.renewal_offer_window_days), reminder: st.reminder };
@@ -261,7 +258,7 @@ let channel = null;
 function subscribeLive() {
   if (channel) supabase.removeChannel(channel);
   channel = supabase.channel('jfs-live');
-  for (const t of ['members', 'payments', 'attendance', 'member_offers', 'change_requests', 'staff', 'staff_pay', 'staff_attendance', 'staff_targets', 'payroll', 'targets', 'equipment', 'service_logs', 'expenses', 'offers', 'enquiries', 'settings', 'invitations', 'profiles', 'site_themes', 'site_theme_config', 'site_content', 'build_settings', 'build_expenses', 'jobs', 'job_comments', 'candidates', 'applications', 'application_events'])
+  for (const t of ['members', 'payments', 'attendance', 'member_offers', 'change_requests', 'staff', 'staff_pay', 'staff_attendance', 'staff_targets', 'payroll', 'targets', 'equipment', 'service_logs', 'expenses', 'offers', 'enquiries', 'settings', 'invitations', 'profiles', 'site_content', 'build_settings', 'build_expenses', 'jobs', 'job_comments', 'candidates', 'applications', 'application_events'])
     channel.on('postgres_changes', { event: '*', schema: 'public', table: t }, scheduleReload);
   channel.subscribe();
 }
@@ -766,103 +763,11 @@ function vTeam() {
 }
 
 /* ======================================================================
-   OWNER: website themes ("workout mixes")
+   OWNER: photos & logo (the moving photo backdrop and the logo intros)
    ====================================================================== */
-const INTERVALS = [[15, '15 seconds'], [30, '30 seconds'], [40, '40 seconds'], [60, '1 minute'], [120, '2 minutes'], [300, '5 minutes'], [900, '15 minutes'], [3600, '1 hour']];
-const MODES = [['rotate', 'Rotate all'], ['daypart', 'Follow time of day'], ['pinned', 'Pin one mix']];
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let themeStage = null, themeCanvas = null;
-const allMixes = () => (S.themes.length ? S.themes : DEFAULT_MIXES.map((m, i) => ({ ...m, enabled: true, sort: i + 1, builtin: true }))).slice().sort((a, b) => a.sort - b.sort);
-function previewMix() { const all = allMixes(); return all.find(m => m.id === ui.mixPreview) || playlist(all, S.themeCfg || {})[0]; }
-function mountThemeStage() {
-  const c = document.getElementById('themeStage');
-  if (!c) { if (themeStage) { themeStage.destroy(); themeStage = null; themeCanvas = null; } return; }
-  if (c !== themeCanvas) { if (themeStage) themeStage.destroy(); themeCanvas = c; themeStage = createStage(c, { reduced: reducedMotion, maxDpr: 1 }); }
-  themeStage.setMix(previewMix());
-}
-const cover = m => `background:linear-gradient(135deg,${m.a} 0%,${m.c} 55%,${m.b} 100%)`;
 function vThemes() {
-  const all = allMixes(); const cfg = S.themeCfg || configFromRow(null); const live = playlist(all, cfg); const pm = previewMix();
-  const dp = daypartNow();
-  const liveNote = cfg.mode === 'pinned' ? `Pinned to <b>${esc(live[0].name)}</b>.` : cfg.mode === 'daypart' ? `It’s ${esc(DAYPARTS[dp].split(' (')[0].toLowerCase())} now, so the website plays ${live.map(m => `<b>${esc(m.name)}</b>`).join(', ')}.` : `Rotating ${live.length} mix${live.length === 1 ? '' : 'es'}, one every ${esc((INTERVALS.find(i => i[0] === cfg.intervalSec) || [0, cfg.intervalSec + ' seconds'])[1])}.`;
-  return header('Themes & visuals', 'Workout themes play behind your website and colour the Employee Dashboard, like playlists. Choose which ones play, how often they change, and which logo animations rotate. Changes go live straight away.', `<button class="btn primary" data-act="mixNew">New theme</button>`)
-    + `<div class="mix-hero"><section class="panel mix-stage-wrap"><canvas id="themeStage" aria-label="Preview of ${esc(pm.name)}"></canvas>
-        <div class="mix-stage-cap"><span class="mix-cover sm" style="${cover(pm)}"></span><div><small>${ui.mixPreview ? 'Previewing' : 'On the website now'}</small><b>${esc(pm.name)}</b><span>${pm.bpm} BPM · ${esc(MOTIONS[pm.motion].split(':')[0])}</span></div></div></section>
-      <section class="panel"><h2>Playback rules</h2><p class="meta" style="margin:0 0 14px">${liveNote}</p>
-        <label class="lbl">How the website picks a mix</label><div class="seg" role="group" aria-label="Mode">${MODES.map(([k, l]) => `<button data-act="mixMode" data-v="${k}" aria-pressed="${cfg.mode === k}">${l}</button>`).join('')}</div>
-        ${cfg.mode === 'pinned' ? `<label class="lbl" for="mixPinned">Pinned mix</label><select id="mixPinned" class="field-inline" data-act-change="mixPinned">${all.filter(m => m.enabled).map(m => `<option value="${esc(m.id)}" ${m.id === (cfg.pinned || live[0].id) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>` : `<label class="lbl" for="mixInterval">Change every</label><select id="mixInterval" class="field-inline" data-act-change="mixInterval">${(INTERVALS.some(i => i[0] === cfg.intervalSec) ? INTERVALS : [...INTERVALS, [cfg.intervalSec, cfg.intervalSec + ' seconds']].sort((x, y) => x[0] - y[0])).map(([v, l]) => `<option value="${v}" ${v === cfg.intervalSec ? 'selected' : ''}>${l}</option>`).join('')}</select>`}
-        <label class="lbl" style="display:flex;gap:8px;align-items:center;margin-top:16px"><input type="checkbox" data-act-change="mixVisitor" ${cfg.visitorControls ? 'checked' : ''}> Let visitors skip and pause mixes</label>
-        <p class="meta">Visitors can always pause the moving background, because some people find motion distracting.</p></section></div>
-    ${visualsPanels()}${photosPanel()}
-    <section class="panel"><div class="panel-head"><h2>Your mixes</h2><span class="meta">${all.filter(m => m.enabled).length} of ${all.length} playing</span></div>
-      <div class="mix-grid">${all.map((m, i) => { const r = readability(m); const isLive = live.some(x => x.id === m.id);
-        return `<article class="mix ${m.enabled ? '' : 'off'} ${pm.id === m.id ? 'sel' : ''}">
-          <button class="mix-cover" style="${cover(m)}" data-act="mixPreview" data-id="${esc(m.id)}" aria-label="Preview ${esc(m.name)}"><span class="mix-bars"><i></i><i></i><i></i></span><b>${esc(m.name)}</b>${isLive && m.enabled ? '<span class="mix-live">Playing</span>' : ''}</button>
-          <div class="mix-body"><div class="who">${esc(m.name)}</div><div class="meta">${esc(m.tagline || '')}</div>
-            <div class="mix-tags"><span class="chip neutral">${m.bpm} BPM</span><span class="chip neutral">${esc(MOTIONS[m.motion].split(':')[0])}</span><span class="chip neutral">${esc(DAYPARTS[m.daypart].split(' (')[0])}</span>${r.ok ? '' : '<span class="chip bad" title="Accent colour is hard to read on the dark page">Low contrast</span>'}</div>
-            <div class="row-actions"><label class="switch"><input type="checkbox" data-act-change="mixEnabled" data-id="${esc(m.id)}" ${m.enabled ? 'checked' : ''}><span>${m.enabled ? 'On' : 'Off'}</span></label>
-              <button class="btn sm" data-act="mixMove" data-id="${esc(m.id)}" data-v="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move ${esc(m.name)} earlier">↑</button><button class="btn sm" data-act="mixMove" data-id="${esc(m.id)}" data-v="1" ${i === all.length - 1 ? 'disabled' : ''} aria-label="Move ${esc(m.name)} later">↓</button>
-              <button class="btn sm" data-act="mixEdit" data-id="${esc(m.id)}">Edit</button>${m.builtin ? '' : `<button class="btn sm danger" data-act="mixDelete" data-id="${esc(m.id)}">Delete</button>`}</div></div></article>`; }).join('')}</div></section>`;
-}
-const slug = s => String(s).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32) || 'mix';
-function mixValues(form) { const v = formValues(form); return { id: 'draft', name: v.name || 'New mix', tagline: v.tagline || '', a: v.a, b: v.b, c: v.c, motion: v.motion, bpm: Math.min(200, Math.max(50, Number(v.bpm) || 120)), daypart: v.daypart, enabled: !!v.enabled }; }
-let modalStage = null;
-function updateMixPreview() {
-  const form = $('#modalForm'); const c = $('#mixPrev'); if (!form || !c) return;
-  if (!modalStage || modalStage.canvas !== c) { if (modalStage) modalStage.stage.destroy(); modalStage = { canvas: c, stage: createStage(c, { reduced: reducedMotion, maxDpr: 1 }) }; }
-  const m = mixValues(form); modalStage.stage.setMix({ ...m, id: m.a + m.b + m.c + m.motion + m.bpm }, { instant: true });
-  const r = readability(m);
-  $('#mixCheck').innerHTML = r.ok ? `<span class="chip good">Readable</span> <span class="meta">Accent contrast ${r.onPage.toFixed(1)}:1 on the page, ${r.onButton.toFixed(1)}:1 on buttons.</span>` : `<span class="chip bad">Too dark to read</span> <span class="meta">The accent colour needs at least 4.5:1 contrast (now ${Math.min(r.onPage, r.onButton).toFixed(1)}:1). Pick a lighter accent.</span>`;
-}
-function mixForm(id) {
-  const m = id ? allMixes().find(x => x.id === id) : { name: '', tagline: '', a: '#C6764A', b: '#7A3A1C', c: '#E39A6A', motion: 'ember', bpm: 128, daypart: 'any', enabled: true };
-  if (!m) return;
-  openModal(id ? `Edit mix · ${m.name}` : 'New mix', `<canvas id="mixPrev" class="mix-prev" aria-hidden="true"></canvas><div id="mixCheck" style="margin:8px 0 4px"></div>` + fieldsHtml([
-    { k: 'name', label: 'Mix name', req: true, ph: 'e.g. Leg Day Thunder' }, { k: 'tagline', label: 'Tagline', ph: 'One short line, shown on the website' },
-    { sec: 'Colours' }, { k: 'a', label: 'Accent (buttons, highlights)', type: 'color' }, { k: 'b', label: 'Deep shade', type: 'color' }, { k: 'c', label: 'Glow', type: 'color' },
-    { sec: 'Feel' }, { k: 'motion', label: 'Motion', type: 'select', options: Object.entries(MOTIONS) }, { k: 'bpm', label: 'Tempo (BPM, 50–200)', type: 'number', hint: 'Higher tempo, faster motion' },
-    { k: 'daypart', label: 'Best time of day', type: 'select', options: Object.entries(DAYPARTS), hint: 'Used when the website follows the time of day' },
-    { k: 'enabled', label: 'Play this mix on the website', type: 'checkbox', full: true }], m), {
-    submitLabel: id ? 'Save mix' : 'Add mix',
-    submit: v => {
-      const mv = { name: (v.name || '').slice(0, 40), tagline: (v.tagline || '').slice(0, 90) || null, color_a: v.a, color_b: v.b, color_c: v.c, motion: v.motion, bpm: Math.min(200, Math.max(50, Number(v.bpm) || 120)), daypart: v.daypart, enabled: !!v.enabled };
-      if (!mv.name) return toast('Give the mix a name.');
-      const r = readability({ a: v.a }); if (!r.ok) { toast('That accent colour is too dark to read on the website. Pick a lighter accent.'); return mixForm(id); }
-      if (id) return mutate(() => q(supabase.from('site_themes').update(mv).eq('id', id)), 'Mix saved · live on the website');
-      const taken = new Set(allMixes().map(x => x.id)); let nid = slug(mv.name), n = 2; while (taken.has(nid)) nid = `${slug(mv.name).slice(0, 28)}-${n++}`;
-      const sort = Math.max(0, ...allMixes().map(x => x.sort || 0)) + 1;
-      return mutate(() => q(supabase.from('site_themes').insert({ id: nid, ...mv, sort, builtin: false })), 'Mix added · live on the website');
-    },
-  });
-  updateMixPreview();
-}
-const setThemeCfg = (patch, msg = 'Website updated') => mutate(() => q(supabase.from('site_theme_config').update(patch).eq('id', 1)), msg);
-
-/* ---------- dashboard theme (staff) ---------- */
-const DASH_MODES = [['follow', 'Same as website'], ['fixed', 'One theme for everyone'], ['personal', 'Each person picks'], ['off', 'Plain (no theme)']];
-let dashStage = null, dashSig = '';
-const dashKey = () => 'jarin-dash-mix-' + (me && me.id);
-function dashMix() {
-  const cfg = S.themeCfg || configFromRow(null); const all = allMixes().filter(m => m.enabled !== false);
-  const mode = cfg.dashboardMode || 'follow';
-  if (mode === 'off') return null;
-  if (mode === 'fixed') return all.find(m => m.id === cfg.dashboardTheme) || playlist(allMixes(), cfg)[0];
-  if (mode === 'personal') { let pick = null; try { pick = localStorage.getItem(dashKey()); } catch (e) { /* ignore */ } if (pick === 'none') return null; const f = all.find(m => m.id === pick); if (f) return f; }
-  return playlist(allMixes(), cfg)[0];
-}
-function applyDashTheme() {
-  const m = dashMix(); const r = document.documentElement;
-  const wrap = document.getElementById('myThemeWrap'); const cfg = S.themeCfg || configFromRow(null);
-  if (wrap) {
-    wrap.hidden = cfg.dashboardMode !== 'personal';
-    if (!wrap.hidden) { let pick = ''; try { pick = localStorage.getItem(dashKey()) || ''; } catch (e) { /* ignore */ } $('#myTheme').innerHTML = `<option value="">Same as website</option><option value="none" ${pick === 'none' ? 'selected' : ''}>Plain (no theme)</option>` + allMixes().filter(x => x.enabled !== false).map(x => `<option value="${esc(x.id)}" ${pick === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join(''); }
-  }
-  let c = document.getElementById('dashStage');
-  if (!m) { for (const k of ['--accent', '--accent-2', '--accent-soft']) r.style.removeProperty(k); if (c) c.hidden = true; if (dashStage) dashStage.pause(); dashSig = ''; return; }
-  const ma = mute(m.a), mb = mute(m.b, { lo: .24, hi: .36 }); r.style.setProperty('--accent', ma); r.style.setProperty('--accent-2', mb); r.style.setProperty('--accent-soft', `color-mix(in srgb, ${ma} 14%, #020202)`);
-  if (!c) { c = document.createElement('canvas'); c.id = 'dashStage'; c.setAttribute('aria-hidden', 'true'); document.body.prepend(c); dashStage = createStage(c, { reduced: reducedMotion, maxDpr: 1 }); }
-  c.hidden = false; const sig = [m.id, m.a, m.b, m.c, m.motion, m.bpm].join('|');
-  if (sig !== dashSig) { dashSig = sig; dashStage.setMix(m); dashStage.play(); }
+  return header('Photos & logo', 'Gym photos play behind the website, Member portal and this dashboard, moving like a slow film. Choose which photos play, how fast they change, and which logo animations open each page. Changes go live straight away.')
+    + photosPanel() + logoPanel();
 }
 const reelCfg = () => S.content.logo_reel || DEFAULT_CONTENT.logo_reel;
 const saveContent = (key, value, msg = 'Website updated') => mutate(() => q(supabase.from('site_content').upsert({ key, value })), msg);
@@ -871,21 +776,16 @@ function photosPanel() {
   const r = photoCfg(); const own = isOwner(); const dis = own ? '' : 'disabled';
   return `<section class="panel"><div class="panel-head"><h2>Gym photos</h2><span class="meta">${r.photos.filter(p => p.enabled !== false).length} of ${r.photos.length} on</span></div>
     <p class="meta" style="margin:0">Studio photos fill the background and change on their own. On the website each page rotates only its own photos, shown under each picture.${own ? '' : ' Only the owner can change these.'}</p>
-    <div class="ph-ctl"><label class="lbl" for="phSecs">Change photo every</label><select id="phSecs" class="field-inline" data-act-change="phSecs" ${dis}>${[5, 8, 10, 15, 20, 30, 60].map(n => `<option value="${n}" ${n === r.seconds ? 'selected' : ''}>${n} seconds</option>`).join('')}</select>
+    <div class="ph-ctl"><label class="lbl" for="phSecs">Change photo every</label><select id="phSecs" class="field-inline" data-act-change="phSecs" ${dis}>${[5, 6, 8, 10, 15, 20, 30, 60].map(n => `<option value="${n}" ${n === r.seconds ? 'selected' : ''}>${n} seconds</option>`).join('')}</select>
       <div class="ph-sites">${Object.entries(PHOTO_SITES).map(([k, l]) => `<label class="switch"><input type="checkbox" data-act-change="phSite" data-site="${k}" ${r.sites[k] !== false ? 'checked' : ''} ${dis}><span>${esc(l)}</span></label>`).join('')}</div></div>
     <div class="ph-grid">${r.photos.map((p, i) => `<figure class="ph ${p.enabled === false ? 'off' : ''}"><img src="/photos/${esc(p.id)}-sm.webp" alt="${esc(GYM_PHOTOS[p.id])}" loading="lazy"><figcaption><b>${esc(GYM_PHOTOS[p.id])}</b><span class="meta">${(k => k ? `Website: ${esc(PAGE_NAMES[k])} page` : 'Member portal and dashboard')(Object.keys(PAGE_PHOTOS).find(k => PAGE_PHOTOS[k].includes(p.id)))}</span>
       <span class="row-actions"><label class="switch"><input type="checkbox" data-act-change="phOn" data-id="${esc(p.id)}" ${p.enabled !== false ? 'checked' : ''} ${dis} aria-label="Show ${esc(GYM_PHOTOS[p.id])}"><span>${p.enabled !== false ? 'On' : 'Off'}</span></label>
       ${own ? `<button class="btn sm" data-act="phMove" data-id="${esc(p.id)}" data-v="-1" ${i === 0 ? 'disabled' : ''} aria-label="Show ${esc(GYM_PHOTOS[p.id])} earlier">↑</button><button class="btn sm" data-act="phMove" data-id="${esc(p.id)}" data-v="1" ${i === r.photos.length - 1 ? 'disabled' : ''} aria-label="Show ${esc(GYM_PHOTOS[p.id])} later">↓</button>` : ''}</span></figcaption></figure>`).join('')}</div>
     <p class="meta" style="margin:0">These are AI concept images of the facilities. Real photos of the studio can replace them later.</p></section>`;
 }
-function visualsPanels() {
-  const cfg = S.themeCfg || configFromRow(null); const all = allMixes().filter(m => m.enabled !== false); const rc = reelCfg(); const vids = rc.videos || [];
-  return `<div class="grid2">
-    <section class="panel"><h2>Employee dashboard theme</h2><p class="meta" style="margin:0 0 12px">The dashboard takes the theme’s colours and a calm moving background. Charts and buttons follow the theme.</p>
-      <div class="seg wrap" role="group" aria-label="Dashboard theme">${DASH_MODES.map(([k, l]) => `<button data-act="dashMode" data-v="${k}" aria-pressed="${(cfg.dashboardMode || 'follow') === k}">${l}</button>`).join('')}</div>
-      ${cfg.dashboardMode === 'fixed' ? `<label class="lbl" for="dashTheme">Theme for everyone</label><select id="dashTheme" class="field-inline" data-act-change="dashTheme">${all.map(m => `<option value="${esc(m.id)}" ${m.id === cfg.dashboardTheme ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>` : ''}
-      ${cfg.dashboardMode === 'personal' ? '<p class="meta">Each person chooses under “My theme” at the bottom of the menu. Their choice stays on their own device.</p>' : ''}</section>
-    <section class="panel"><h2>Logo animations</h2><p class="meta" style="margin:0 0 10px">An intro plays every time each page opens, then fades through frosted glass into the page.${isOwner() ? '' : ' Only the owner can change the intros.'}</p>
+function logoPanel() {
+  const rc = reelCfg(); const vids = rc.videos || [];
+  return `<section class="panel"><h2>Logo animations</h2><p class="meta" style="margin:0 0 10px">An intro plays every time each page opens, then fades through frosted glass into the page.${isOwner() ? '' : ' Only the owner can change the intros.'}</p>
       <div class="intro-list">${Object.entries(INTRO_SCREENS).map(([k, l]) => { const c = introFor(rc, k); const dis = isOwner() ? '' : 'disabled'; return `<div class="intro-row ${c.on ? '' : 'off'}">
         <label class="switch"><input type="checkbox" data-act-change="introOn" data-screen="${k}" ${c.on ? 'checked' : ''} ${dis} aria-label="Play an intro on the ${esc(l)}"><span>${esc(l)}</span></label>
         <select class="field-inline" data-act-change="introClip" data-screen="${k}" aria-label="${esc(l)} animation" ${c.on ? '' : 'disabled'} ${dis}><option value="all" ${c.clip === 'all' ? 'selected' : ''}>All, in reel order</option>${vids.map(v => `<option value="${esc(v.id)}" ${c.clip === v.id ? 'selected' : ''}>${esc(v.name || LOGO_VIDEOS[v.id])}</option>`).join('')}</select>
@@ -894,7 +794,7 @@ function visualsPanels() {
       <p class="meta" style="margin:10px 0 0">The reel below sets which animations “All” plays, and in what order.</p>
       <div class="reel-list">${vids.map((v, i) => `<div class="reel-item ${v.enabled === false ? 'off' : ''}"><button class="reel-thumb" data-act="reelPreview" data-id="${esc(v.id)}" aria-label="Play ${esc(v.name)}"><img src="/media/${esc(v.id)}.jpg" alt="" loading="lazy"></button>
         <div><b>${esc(v.name || LOGO_VIDEOS[v.id] || v.id)}</b><div class="row-actions"><label class="switch"><input type="checkbox" data-act-change="reelVid" data-id="${esc(v.id)}" ${v.enabled !== false ? 'checked' : ''}><span>${v.enabled !== false ? 'On' : 'Off'}</span></label>
-        <button class="btn sm" data-act="reelMove" data-id="${esc(v.id)}" data-v="-1" ${i === 0 ? 'disabled' : ''} aria-label="Play ${esc(v.name)} earlier">↑</button><button class="btn sm" data-act="reelMove" data-id="${esc(v.id)}" data-v="1" ${i === vids.length - 1 ? 'disabled' : ''} aria-label="Play ${esc(v.name)} later">↓</button></div></div></div>`).join('')}</div></section></div>`;
+        <button class="btn sm" data-act="reelMove" data-id="${esc(v.id)}" data-v="-1" ${i === 0 ? 'disabled' : ''} aria-label="Play ${esc(v.name)} earlier">↑</button><button class="btn sm" data-act="reelMove" data-id="${esc(v.id)}" data-v="1" ${i === vids.length - 1 ? 'disabled' : ''} aria-label="Play ${esc(v.name)} later">↓</button></div></div></div>`).join('')}</div></section>`;
 }
 
 /* ======================================================================
@@ -1284,7 +1184,7 @@ async function runRecovery(form) {
 /* ======================================================================
    OWNER: backup & restore (Excel)
    ====================================================================== */
-const BACKUP_TABLES = ['settings', 'members', 'payments', 'attendance', 'member_history', 'member_offers', 'staff', 'staff_pay', 'staff_attendance', 'staff_targets', 'payroll', 'targets', 'equipment', 'service_logs', 'expenses', 'offers', 'enquiries', 'site_themes'];
+const BACKUP_TABLES = ['settings', 'members', 'payments', 'attendance', 'member_history', 'member_offers', 'staff', 'staff_pay', 'staff_attendance', 'staff_targets', 'payroll', 'targets', 'equipment', 'service_logs', 'expenses', 'offers', 'enquiries'];
 const JSON_COLS = new Set(['changes', 'payload']);
 function vBackup() {
   const r = ui.restore;
@@ -1629,8 +1529,7 @@ function renderApp() {
       <nav class="dock glass" id="dock" aria-label="Main sections"></nav>
       <div class="lens" id="lensMenu" role="dialog" aria-modal="true" aria-label="All sections"><img class="lens-peek" alt="" aria-hidden="true">
         <div class="lens-in"><div class="lens-grid" id="nav"></div>
-          <div class="lens-foot"><label class="mytheme" id="myThemeWrap" hidden><span>My theme</span><select id="myTheme" data-act-change="myTheme" aria-label="My dashboard theme"></select></label>
-            <button class="btn sm" data-act="settings">Gym settings</button><a class="btn sm" href="${WEBSITE_URL}" target="_blank" rel="noopener">View website</a><button class="btn sm" data-act="signOut">Sign out</button><button class="btn sm" type="button" data-lens="close">Close</button></div></div></div>
+          <div class="lens-foot"><button class="btn sm" data-act="settings">Gym settings</button><a class="btn sm" href="${WEBSITE_URL}" target="_blank" rel="noopener">View website</a><button class="btn sm" data-act="signOut">Sign out</button><button class="btn sm" type="button" data-lens="close">Close</button></div></div></div>
     </div>`;
   }
   const main = $('#main'); const a = document.activeElement; const fid = a && a.id && main.contains(a) ? a.id : null; let ss = null;
@@ -1641,7 +1540,7 @@ function renderApp() {
   const rb = renewalBuckets();
   const badges = { renewals: rb.due7.length, equipment: list('equipment').filter(e => eqState(e).cls === 'bad').length, enquiries: S.enquiries.filter(e => e.status === 'New').length, hiring: isManager() && S.hire ? S.hire.apps.filter(a => a.status === 'New').length : 0, approvals: isOwner() ? pendingApprovals() : 0, team: S.profiles.filter(p => p.role === 'pending' && p.portal !== 'member').length };
   renderNav(badges);
-  mountThemeStage(); applyDashTheme(); viewChanged();
+  viewChanged();
   document.body.classList.remove('authpage');
   $('#meName').textContent = me.full_name || me.email;
   const st = isOwner() ? null : myStaff(); const myCode = isOwner() ? me.owner_code : st && st.code; $('#meRole').innerHTML = `${esc(ROLE_LABEL[myRole()] || '')}${myCode ? ` · <span class="empcode">${esc(myCode)}</span>` : ''}`;
@@ -1768,6 +1667,12 @@ function route() {
   render(); window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
+// The logo is the Home button: it opens the Overview, or goes back to the top if you are already there.
+document.addEventListener('click', e => {
+  const a = e.target.closest('a.brand');
+  if (!a || a.getAttribute('href') !== '#overview' || location.hash !== '#overview') return;
+  e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' });
+});
 
 async function loadMe() {
   const { data } = await supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
@@ -2115,13 +2020,6 @@ const ACT = {
   enqSource: d => { ui.enqSource = d.v; render(); },
   enqChat: d => { const e = S.enquiries.find(x => x.id === d.id); if (e) openModal(`Chat with ${e.name}`, `<div class="meta">${esc(new Date(e.created_at).toLocaleString())} · ${esc(e.phone)}</div><div class="transcript">${esc(e.transcript || '')}</div>`); },
   backupDownload: () => backupDownload(), restoreRun: () => restoreRun(), restoreCancel: () => { ui.restore = null; render(); },
-  mixNew: () => mixForm(), mixEdit: d => mixForm(d.id),
-  mixPreview: d => { ui.mixPreview = ui.mixPreview === d.id ? null : d.id; render(); },
-  mixMode: d => setThemeCfg(d.v === 'pinned' ? { mode: 'pinned', pinned: (S.themeCfg && S.themeCfg.pinned) || playlist(allMixes(), S.themeCfg || {})[0].id } : { mode: d.v }),
-  mixMove: d => { const all = allMixes(); const i = all.findIndex(m => m.id === d.id); const j = i + Number(d.v); if (i < 0 || j < 0 || j >= all.length) return; const [x, y] = [all[i], all[j]];
-    return mutate(async () => { await q(supabase.from('site_themes').update({ sort: j + 1 }).eq('id', x.id)); await q(supabase.from('site_themes').update({ sort: i + 1 }).eq('id', y.id)); }, 'Order updated'); },
-  mixDelete: d => { const m = allMixes().find(x => x.id === d.id); if (m) openModal('Delete mix?', `<p><b>${esc(m.name)}</b> will stop playing on the website and be removed.</p>`, { danger: true, submitLabel: 'Delete', submit: () => mutate(() => q(supabase.from('site_themes').delete().eq('id', d.id)), 'Mix deleted') }); },
-  dashMode: d => setThemeCfg(d.v === 'fixed' ? { dashboard_mode: 'fixed', dashboard_theme: (S.themeCfg && S.themeCfg.dashboardTheme) || playlist(allMixes(), S.themeCfg || {})[0].id } : { dashboard_mode: d.v }, 'Dashboard theme updated'),
   reelMove: d => { const rc = { ...reelCfg(), videos: reelCfg().videos.slice() }; const i = rc.videos.findIndex(v => v.id === d.id); const j = i + Number(d.v); if (i < 0 || j < 0 || j >= rc.videos.length) return; [rc.videos[i], rc.videos[j]] = [rc.videos[j], rc.videos[i]]; return saveContent('logo_reel', rc, 'Order updated'); },
   phMove: d => { if (!isOwner()) return; const r = photoCfg(); const ps = r.photos.slice(); const i = ps.findIndex(p => p.id === d.id); const j = i + Number(d.v); if (i < 0 || j < 0 || j >= ps.length) return; [ps[i], ps[j]] = [ps[j], ps[i]]; return saveContent('photo_reel', { ...r, photos: ps }, 'Photo order updated'); },
   reelPreview: d => openModal(LOGO_VIDEOS[d.id] || 'Logo animation', `<video class="reel-preview" src="/media/${esc(d.id)}.mp4" poster="/media/${esc(d.id)}.jpg" autoplay muted playsinline controls></video>`),
@@ -2152,9 +2050,6 @@ document.addEventListener('change', e => {
   const el = e.target; const a = el.dataset && el.dataset.actChange;
   if (hireChange(el)) return;
   if (a === 'viewAs') { ui.as = el.value; render(); return; }
-  if (a === 'mixEnabled') { const on = el.checked; if (!on && allMixes().filter(m => m.enabled).length <= 1) { el.checked = true; toast('Keep at least one mix playing.'); return; } mutate(() => q(supabase.from('site_themes').update({ enabled: on }).eq('id', el.dataset.id)), on ? 'Mix is playing on the website' : 'Mix taken off the website'); return; }
-  if (a === 'myTheme') { try { if (el.value) localStorage.setItem(dashKey(), el.value); else localStorage.removeItem(dashKey()); } catch (e) { /* ignore */ } applyDashTheme(); toast('Your dashboard theme is saved on this device'); return; }
-  if (a === 'dashTheme') { setThemeCfg({ dashboard_theme: el.value }, 'Dashboard theme updated'); return; }
   if (a === 'phSecs' || a === 'phSite' || a === 'phOn') {
     if (!isOwner()) return;
     const r = photoCfg();
@@ -2174,9 +2069,6 @@ document.addEventListener('change', e => {
     saveContent('logo_reel', { ...rc, screens }, msg); return;
   }
   if (a === 'reelVid') { const rc = reelCfg(); if (!el.checked && rc.videos.filter(v => v.enabled !== false).length <= 1) { el.checked = true; toast('Keep at least one animation on, or switch the reel off above.'); return; } saveContent('logo_reel', { ...rc, videos: rc.videos.map(v => v.id === el.dataset.id ? { ...v, enabled: el.checked } : v) }, el.checked ? 'Animation added to the reel' : 'Animation removed from the reel'); return; }
-  if (a === 'mixInterval') { setThemeCfg({ interval_sec: Number(el.value) }); return; }
-  if (a === 'mixPinned') { setThemeCfg({ pinned: el.value }, 'Pinned mix updated'); return; }
-  if (a === 'mixVisitor') { setThemeCfg({ visitor_controls: el.checked }); return; }
   if (a === 'enqStatus') { mutate(() => q(supabase.from('enquiries').update({ status: el.value }).eq('id', el.dataset.id)), 'Status updated'); return; }
   if (a === 'setRole') { mutate(() => q(supabase.from('profiles').update({ role: el.value, portal: 'staff' }).eq('id', el.dataset.id)), 'Role updated'); return; }
   if (a === 'setAccess') { mutate(() => q(supabase.from('profiles').update({ access_until: el.value || null, extension_requested_at: null }).eq('id', el.dataset.id)), el.value ? `Access until ${fmtDate(el.value)}` : 'Access has no end date'); return; }
@@ -2185,7 +2077,6 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('input', e => {
   if (e.target.id === 'f_heightCm' || e.target.id === 'f_weightKg') updateBmi();
-  if ($('#mixPrev') && e.target.closest('#modalForm')) updateMixPreview();
   const k = e.target.dataset && e.target.dataset.bind; if (!k || e.target.type !== 'search') return; ui[k] = e.target.value; render();
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#modalRoot').innerHTML) closeModal(); });

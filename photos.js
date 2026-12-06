@@ -1,5 +1,6 @@
-// Gym photo backdrop: the owner's studio photos fill the background and change on their own every
-// few seconds (Employee Dashboard → Themes → Gym photos). Pages can also jump to a photo with a
+// Gym photo backdrop: the owner's studio photos fill the background and play like a short film
+// (Employee Dashboard → Photos & logo). Each shot gets its own slow camera move (push in, pull back,
+// pan, tilt) and dissolves into the next. Only transform and opacity animate, so phones stay smooth. Pages can also jump to a photo with a
 // transition of their own: 'blur' (website and dashboard dock) or 'circle' (Member portal and the
 // dashboard menu), which opens the new photo from where the person tapped.
 // Shared by the website, the Member portal and the Employee Dashboard. Keep copies in sync.
@@ -10,8 +11,12 @@ const ease = 'cubic-bezier(.16,1,.3,1)';
 const CSS = `.bd{position:fixed;inset:0;z-index:-3;overflow:hidden;background:#0B0908;pointer-events:none}
 .bd img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;will-change:transform,opacity}
 .bd img.on{opacity:1}
-.bd img.kb{animation:bd-kb var(--bd-s,12s) linear both}
-@keyframes bd-kb{from{transform:scale(1.08) translate3d(-1%,0,0)}to{transform:scale(1.16) translate3d(1%,-1%,0)}}
+.bd img.kb{animation:var(--bd-move,bd-push) var(--bd-s,8s) cubic-bezier(.33,0,.67,1) both}
+@keyframes bd-push{from{transform:scale(1.04)}to{transform:scale(1.17)}}
+@keyframes bd-pull{from{transform:scale(1.18)}to{transform:scale(1.05)}}
+@keyframes bd-panl{from{transform:scale(1.13) translate3d(3%,0,0)}to{transform:scale(1.13) translate3d(-3%,0,0)}}
+@keyframes bd-panr{from{transform:scale(1.13) translate3d(-3%,0,0)}to{transform:scale(1.13) translate3d(3%,0,0)}}
+@keyframes bd-rise{from{transform:scale(1.14) translate3d(0,3%,0)}to{transform:scale(1.14) translate3d(0,-2.5%,0)}}
 .bd::after{content:"";position:absolute;inset:0;z-index:3;background:var(--bd-scrim,linear-gradient(90deg,rgba(11,9,8,.82),rgba(11,9,8,.5) 60%,rgba(11,9,8,.38)),linear-gradient(0deg,rgba(11,9,8,.7),transparent 45%))}
 @media (orientation:portrait){.bd img[data-v=""],.bd img[data-v="-sm"]{object-position:var(--bd-x,50%) 50%}
   .bd img[data-id=exterior-blue]{--bd-x:52%}.bd img[data-id=floor]{--bd-x:58%}.bd img[data-id=strength]{--bd-x:50%}.bd img[data-id=barbell]{--bd-x:40%}.bd img[data-id=dumbbells]{--bd-x:62%}.bd img[data-id=cardio]{--bd-x:35%}.bd img[data-id=machines]{--bd-x:45%}.bd img[data-id=reception]{--bd-x:70%}}
@@ -24,7 +29,8 @@ export function createBackdrop(site, { scrim } = {}) {
   el.innerHTML = '<img alt="" decoding="async"><img alt="" decoding="async">';
   document.body.prepend(el);
   const [a, b] = el.querySelectorAll('img');
-  let front = a, back = b, list = [], all = [], subset = null, cur = null, timer = 0, secs = 10, on = true;
+  let front = a, back = b, list = [], all = [], subset = null, cur = null, timer = 0, secs = 6, on = true, shot = 0;
+  const MOVES = ['bd-push', 'bd-panl', 'bd-rise', 'bd-pull', 'bd-panr'];
   // Phones held upright get the tall version where one exists; sharp screens get full-size photos,
   // and only small, low-resolution screens get the light 800px versions.
   const variant = id => (innerHeight > innerWidth * 1.15 && PORTRAIT_PHOTOS.includes(id)) ? '-p' : (innerWidth < 900 && (devicePixelRatio || 1) < 1.5 ? '-sm' : '');
@@ -39,21 +45,22 @@ export function createBackdrop(site, { scrim } = {}) {
     try { await img.decode(); } catch { /* still show it */ }
     if (cur !== id) return;                                 // a newer request won
     img.getAnimations().forEach(an => an.cancel());
+    img.style.setProperty('--bd-move', MOVES[shot++ % MOVES.length]);   // a different camera move each shot
     img.classList.remove('kb'); void img.offsetWidth; img.classList.add('on', 'kb');
     img.style.zIndex = 2; front.style.zIndex = 1;
     const old = front; front = img; back = old;
     if (!reduced) {
       if (mode === 'blur') img.animate([{ opacity: 0, filter: 'blur(26px) brightness(.45)' }, { opacity: 1, filter: 'blur(0) brightness(1)' }], { duration: 1300, easing: ease });
       else if (mode === 'circle') { const cx = x ?? innerWidth - 52, cy = y ?? innerHeight - 52; img.animate([{ clipPath: `circle(0px at ${cx}px ${cy}px)` }, { clipPath: `circle(${Math.hypot(innerWidth, innerHeight)}px at ${cx}px ${cy}px)` }], { duration: 1100, easing: ease }); }
-      else img.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 2400, easing: 'ease-in-out' });
+      else img.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1600, easing: 'ease-in-out' });
     }
-    setTimeout(() => { if (old !== front) old.classList.remove('on', 'kb'); }, mode === 'fade' ? 2500 : 1350);
+    setTimeout(() => { if (old !== front) old.classList.remove('on', 'kb'); }, mode === 'fade' ? 1700 : 1350);
     schedule();
   }
   function schedule() { clearTimeout(timer); if (list.length > 1 && on && !document.hidden) timer = setTimeout(() => next(), secs * 1000); }
   function next(opts) { if (!list.length) return; const i = list.indexOf(cur); show(list[(i + 1) % list.length], opts); }
   function setConfig(content) {
-    const r = photoReel(content); secs = r.seconds; el.style.setProperty('--bd-s', (secs + 3) + 's');
+    const r = photoReel(content); secs = r.seconds; el.style.setProperty('--bd-s', (secs + 2) + 's');
     all = r.photos.filter(p => p.enabled !== false).map(p => p.id);
     list = pick();
     on = r.sites[site] !== false && list.length > 0;
