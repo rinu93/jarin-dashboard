@@ -1345,3 +1345,22 @@ select * from (values
    array['Free membership','Creative freedom with studio access for shoots'], 4)
 ) as v(title, department, employment_type, openings, shift, salary, summary, responsibilities, requirements, perks, sort)
 where not exists (select 1 from public.jobs);
+
+-- ---------------------------------------------------------------------------
+-- Website "When it's quiet" chart: how busy each weekday hour is, from the last
+-- 60 days of check-ins. Returns only relative levels (0-100, busiest hour = 100),
+-- never counts, names or member details. Returns nothing until there are at least
+-- 30 check-ins, so the chart stays hidden for a new gym.
+-- ---------------------------------------------------------------------------
+create or replace function public.busy_hours()
+returns table(dow int, hour int, level int)
+language sql stable security definer set search_path = public as $$
+  with c as (
+    select extract(isodow from visit_date)::int as dow, extract(hour from visit_time)::int as hour, count(*) as n
+    from public.attendance where visit_date >= current_date - 60
+    group by 1, 2
+  ), m as (select max(n) as mx, sum(n) as tot from c)
+  select c.dow, c.hour, round(100.0 * c.n / m.mx)::int from c, m where m.tot >= 30;
+$$;
+revoke all on function public.busy_hours() from public;
+grant execute on function public.busy_hours() to anon, authenticated;
