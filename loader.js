@@ -21,9 +21,9 @@ const CSS = `html.jl-on,html.jl-on body{overflow:hidden}
 .jl-reel video{width:100%;height:100%;object-fit:cover;display:block;mix-blend-mode:screen;transition:opacity .35s ease}
 .jl-reel.swap video{opacity:0}
 .jl-bar{width:70%;height:2px;border-radius:2px;background:rgba(244,235,226,.14);overflow:hidden;transition:opacity .4s}
-.jl-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#8C4422,#EBB48F)}
+.jl-bar i{display:block;height:100%;width:100%;transform:scaleX(0);transform-origin:left center;background:linear-gradient(90deg,#8C4422,#EBB48F)}
 .jl-bar i.run{animation:jl-bar linear forwards}
-@keyframes jl-bar{to{width:100%}}
+@keyframes jl-bar{to{transform:scaleX(1)}}
 .jl-card{animation:jl-in 1.1s cubic-bezier(.2,.8,.2,1) .15s both}
 @keyframes jl-in{from{opacity:0;transform:translateY(24px) scale(.94);filter:blur(10px)}to{opacity:1;transform:none;filter:none}}
 .jl::after{content:"";position:absolute;inset:-20%;pointer-events:none;opacity:0;z-index:3;

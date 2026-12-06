@@ -8,19 +8,19 @@ import { MARK } from './brand.js';
 const LABEL = { load: 'Loading', save: 'Saving', signin: 'Signing in', signout: 'Signing out', send: 'Sending', upload: 'Uploading', think: 'Thinking', work: 'Processing' };
 const DONE = { save: 'Saved', signin: 'Signed in', send: 'Sent', upload: 'Uploaded', work: 'Done' };
 const RANK = { load: 0, think: 1, work: 2, save: 3, upload: 4, send: 4, signout: 5, signin: 6 };
-const CSS = `.jb{position:fixed;z-index:9990;top:calc(env(safe-area-inset-top,0px) + 84px);right:max(14px,env(safe-area-inset-right,0px));display:flex;align-items:center;gap:9px;padding:7px 14px 7px 9px;border-radius:999px;background:linear-gradient(180deg,rgba(255,240,228,.07),rgba(255,240,228,.01)),rgba(8,6,5,.8);border:1px solid rgba(198,118,70,.42);box-shadow:0 14px 34px -14px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.08);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);color:#F1EEEA;font:600 13px/1 Inter,system-ui,sans-serif;letter-spacing:.01em;opacity:0;transform:translateY(-10px) scale(.94);transition:opacity .35s ease,transform .45s cubic-bezier(.16,1,.3,1),border-color .3s;pointer-events:none}
+const CSS = `.jb{position:fixed;z-index:9990;top:calc(env(safe-area-inset-top,0px) + 84px);right:max(14px,env(safe-area-inset-right,0px));display:flex;align-items:center;gap:9px;padding:7px 14px 7px 9px;border-radius:999px;background:linear-gradient(180deg,rgba(255,240,228,.07),rgba(255,240,228,.01)),rgba(10,10,11,.82);border:1px solid rgba(184,115,51,.42);box-shadow:0 14px 34px -14px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.08);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);color:#F3ECE2;font:600 13px/1 Inter,system-ui,sans-serif;letter-spacing:.01em;opacity:0;transform:translateY(-10px) scale(.94);transition:opacity .35s ease,transform .45s cubic-bezier(.16,1,.3,1),border-color .3s;pointer-events:none}
 body.authpage .jb{top:calc(env(safe-area-inset-top,0px) + 16px)}
 .jb.on{opacity:1;transform:none}
 .jb .jb-mark{width:26px;height:24px;display:grid;place-items:center;flex:none}
-.jb .jb-mark .mark{width:26px;height:24px;display:block;overflow:visible;animation:none!important;filter:drop-shadow(0 0 5px rgba(198,118,70,.55))}
-.jb .jb-mark .m1{fill:#E39A6A;animation:jb-a .9s cubic-bezier(.45,0,.25,1) infinite alternate}
-.jb .jb-mark .m2{fill:#C6764A;animation:jb-b .9s cubic-bezier(.45,0,.25,1) infinite alternate}
+.jb .jb-mark .mark{width:26px;height:24px;display:block;overflow:visible;animation:none!important;filter:none}
+.jb .jb-mark .m1{fill:#B9B9BC;animation:jb-a .9s cubic-bezier(.45,0,.25,1) infinite alternate}
+.jb .jb-mark .m2{fill:#B87333;animation:jb-b .9s cubic-bezier(.45,0,.25,1) infinite alternate}
 .jb .jb-dots{display:inline-flex;gap:3px;margin-left:-4px}
-.jb .jb-dots i{width:3px;height:3px;border-radius:50%;background:#E39A6A;animation:jb-dot 1.2s ease-in-out infinite}
+.jb .jb-dots i{width:3px;height:3px;border-radius:50%;background:#D9A273;animation:jb-dot 1.2s ease-in-out infinite}
 .jb .jb-dots i:nth-child(2){animation-delay:.15s}.jb .jb-dots i:nth-child(3){animation-delay:.3s}
 .jb.ok,.jb.err{transition:opacity .35s ease,transform .45s cubic-bezier(.16,1,.3,1)}
 .jb.ok .jb-dots,.jb.err .jb-dots{display:none}
-.jb.ok::after{content:"";width:12px;height:7px;margin:-3px 0 0 -2px;border-left:2px solid #E39A6A;border-bottom:2px solid #E39A6A;transform:rotate(-45deg)}
+.jb.ok::after{content:"";width:12px;height:7px;margin:-3px 0 0 -2px;border-left:2px solid #D9A273;border-bottom:2px solid #D9A273;transform:rotate(-45deg)}
 .jb.ok .m1,.jb.ok .m2,.jb.err .m1,.jb.err .m2{animation:none}
 .jb.err{border-color:rgba(190,108,86,.8)}
 .jb.err .m1,.jb.err .m2{fill:#BE6C56}

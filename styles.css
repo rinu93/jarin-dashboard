@@ -525,3 +525,20 @@ html.has-bd #dashStage{opacity:.14;filter:saturate(.3)}
 @keyframes jfs-auth-out{to{opacity:0;transform:translateY(-18px) scale(1.04);filter:blur(12px)}}
 @keyframes jfs-app-in{from{opacity:0;transform:translateY(20px);filter:blur(10px)}}
 @keyframes jfs-dock-in{from{opacity:0;transform:translate(-50%,40px)}}
+
+/* =====================================================================
+   v17 · Jet black, smoke grey and copper (matches the website)
+   Quiet tinted-glass panels with a lit top edge; no live blur, so data screens stay fast.
+   ===================================================================== */
+:root{--bg:#0A0A0A;--surface:#131315;--surface-2:#1A1A1D;--line:#2A2A2D;--fg:#F3ECE2;--muted:#A9A9AC;
+  --accent:#B87333;--accent-2:#7A4A26;--accent-ink:#0A0A0A;--accent-soft:#1E1712;--mark1:#A9A9AC;--mark2:#B87333;
+  --serif:"Cormorant Garamond",Georgia,serif}
+.auth{--accent:#B87333;--accent-ink:#0A0A0A;--bg:#0A0A0A;--surface:#121214;--surface-2:#1A1A1D;--line:#2A2A2D;--fg:#F3ECE2;--muted:#A9A9AC;--mark1:#A9A9AC;--mark2:#B87333}
+/* doubled class: outranks the older heading rule, which includes .kpi .val */
+html body .head.head h1,html body .auth.auth h2{font-family:var(--serif);font-weight:600;letter-spacing:.005em}
+.panel,.kpi,html.has-bd .panel,html.has-bd .kpi,html.has-bd .card{background:linear-gradient(160deg,rgba(255,255,255,.06),rgba(255,255,255,.015) 40%,rgba(122,74,38,.06)),rgba(19,19,21,.8);
+  border-color:rgba(255,255,255,.09);box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 14px 32px -22px rgba(0,0,0,.9)}
+.btn.primary{background:#F3ECE2;color:#0A0A0A}
+.btn.primary:hover{background:#fff}
+a{color:#D9A273}
+:focus-visible{outline-color:#B87333}
