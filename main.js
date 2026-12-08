@@ -1195,13 +1195,13 @@ async function runRecovery(form) {
 /* ======================================================================
    OWNER: backup & restore (Excel)
    ====================================================================== */
-const BACKUP_TABLES = ['settings', 'members', 'payments', 'attendance', 'member_history', 'member_offers', 'staff', 'staff_pay', 'staff_attendance', 'staff_targets', 'payroll', 'targets', 'equipment', 'service_logs', 'expenses', 'offers', 'enquiries'];
-const JSON_COLS = new Set(['changes', 'payload']);
+const BACKUP_TABLES = ['settings', 'members', 'workout_plans', 'payments', 'attendance', 'workout_logs', 'member_history', 'member_offers', 'staff', 'staff_pay', 'staff_attendance', 'staff_targets', 'payroll', 'targets', 'equipment', 'service_logs', 'expenses', 'offers', 'enquiries'];
+const JSON_COLS = new Set(['changes', 'payload', 'price_rows', 'days', 'items']);
 function vBackup() {
   const r = ui.restore;
   return header('Backup & restore', 'Keep a safe copy of every record as an Excel file, and load it back if data is lost or you move to a new website.')
     + `<div class="grid2">
-      <section class="panel"><h2>Download a backup</h2><p class="meta">One Excel workbook with a sheet per table: members, payments, visits, history, offers, staff, attendance, payroll, targets, equipment, expenses and enquiries. Logins and passwords are never included.</p>
+      <section class="panel"><h2>Download a backup</h2><p class="meta">One Excel workbook with a sheet per table: members, payments, visits, history, offers, workout plans and ticks, staff, attendance, payroll, targets, equipment, expenses and enquiries. Logins and passwords are never included.</p>
         <div><button class="btn primary" data-act="backupDownload">Download Excel backup</button></div>
         <p class="meta">Tip: download one at the end of every month and keep it in OneDrive or Google Drive. Store it safely, because it contains members’ personal details.</p></section>
       <section class="panel"><h2>Restore from a backup</h2><p class="meta">Upload a JARIN backup workbook. Records already in this database are skipped, so uploading the same file twice is safe. People need to be invited again afterwards.</p>

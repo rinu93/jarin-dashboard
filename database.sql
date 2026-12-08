@@ -596,7 +596,7 @@ create or replace function public.restore_backup(p jsonb) returns json
 language plpgsql security definer set search_path = public as $$
 declare
   t text; n int; cols text; counts jsonb := '{}'::jsonb;
-  tables text[] := array['staff','staff_pay','staff_attendance','staff_targets','payroll','members','payments','attendance',
+  tables text[] := array['staff','staff_pay','staff_attendance','staff_targets','payroll','members','workout_plans','payments','attendance','workout_logs',
                          'member_history','member_offers','targets','equipment','service_logs','expenses','offers','enquiries','site_content','build_settings','build_expenses'];
 begin
   if not public.is_owner() then return json_build_object('ok', false, 'reason', 'not_owner'); end if;
@@ -616,6 +616,16 @@ begin
     if t = 'members' then
       update _r set brought_by = null where brought_by is not null and not exists (select 1 from public.profiles x where x.id = _r.brought_by);
       update _r set trainer_id = null where trainer_id is not null and not exists (select 1 from public.staff x where x.id = _r.trainer_id);
+    end if;
+    if t = 'workout_plans' then
+      update _r set author_id = null where author_id is not null and not exists (select 1 from public.profiles x where x.id = _r.author_id);
+      update _r set approved_by = null where approved_by is not null and not exists (select 1 from public.profiles x where x.id = _r.approved_by);
+    end if;
+    if t = 'payments' then
+      update _r set workout_plan_id = null where workout_plan_id is not null and not exists (select 1 from public.workout_plans x where x.id = _r.workout_plan_id);
+    end if;
+    if t = 'workout_logs' then
+      delete from _r where not exists (select 1 from public.workout_plans x where x.id = _r.plan_id) or not exists (select 1 from public.members x where x.id = _r.member_id);
     end if;
     -- columns missing from older backups get their default value
     select string_agg(case when c.column_default is not null then format('coalesce(%I, %s)', c.column_name, c.column_default) else quote_ident(c.column_name) end, ', ' order by c.ordinal_position)
