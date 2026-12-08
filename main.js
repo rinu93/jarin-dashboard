@@ -300,7 +300,7 @@ function viewAsBar() {
   return `<div class="viewas"><span>${ui.as && S.staff[ui.as] ? `Viewing <b>${esc(S.staff[ui.as].name)}</b>’s dashboard (${esc(ROLE_LABEL[ctx().role] || '')}).` : 'You are viewing your <b>Owner / Admin</b> dashboard.'} Owners can open any employee’s dashboard.</span>
   <select class="field-inline" data-act-change="viewAs" aria-label="View dashboard as"><option value="">Owner / Admin (me)</option>${linked.map(s => { const p = S.profiles.find(x => x.id === s.profileId); return `<option value="${s.id}" ${ui.as === s.id ? 'selected' : ''}>${esc(s.name)} · ${esc(p ? ROLE_LABEL[roleOf(p)] : s.title)}</option>`; }).join('')}${linked.length ? '' : '<option disabled>No employees linked to logins yet</option>'}</select></div>`;
 }
-const pendingApprovals = () => S.requests.filter(r => r.status === 'pending').length + S.profiles.filter(p => p.extension_requested_at && p.id !== me.id).length;
+const pendingApprovals = () => S.requests.filter(r => r.status === 'pending').length + S.profiles.filter(p => p.extension_requested_at && p.id !== me.id).length + (S.wplans || []).filter(p => p.status === 'pending').length;
 
 /* ======================================================================
    Graphical insights
@@ -653,7 +653,11 @@ function vApprovals() {
   const pend = S.requests.filter(r => r.status === 'pending'); const ext = S.profiles.filter(p => p.extension_requested_at && p.id !== me.id);
   const done = S.requests.filter(r => r.status !== 'pending').slice(0, 15);
   const memberPayloadKey = { name: 'name', phone: 'phone', email: 'email', height_cm: 'heightCm', goal: 'goal', source: 'source', referred_by: 'referredBy', join_date: 'joinDate', notes: 'notes', brought_by: 'broughtBy' };
+  const wkPend = (S.wplans || []).filter(p => p.status === 'pending');
   return header('Approvals', 'Requests that need the owner’s decision.')
+    + (wkPend.length ? `<section class="panel"><div class="panel-head"><h2>Workout plans to approve</h2><span class="meta">${wkPend.length} pending · all plans are under <a href="#clients">My Clients</a></span></div>
+    <div class="list">${wkPend.map(p => `<div class="li"><div><b>${esc(p.title)}</b><div class="meta">${esc(wkLevel(p.level))} · ${esc(money(p.price))} · ${(p.days || []).length} workouts · by ${esc(p.author_name || personName(p.author_id) || 'a trainer')}</div></div>
+      <div class="actions"><button class="btn sm" data-act="wkView" data-id="${p.id}">View</button><button class="btn sm" data-act="wkStatus" data-id="${p.id}" data-v="draft">Send back</button><button class="btn sm primary" data-act="wkStatus" data-id="${p.id}" data-v="published">Approve & publish</button></div></div>`).join('')}</div></section>` : '')
     + `<section class="panel"><div class="panel-head"><h2>Member detail changes & exports</h2><span class="meta">${pend.length} pending</span></div>
     ${pend.length ? `<div class="list">${pend.map(r => { const m = r.member_id ? S.members[r.member_id] : null;
       const body = r.kind === 'edit_member' ? `<ul class="diff">${Object.entries(r.payload || {}).map(([k, v]) => `<li><b>${esc(FIELD_LABELS[k] || k)}</b>: <span class="old">${esc(fmtField(k, m ? m[memberPayloadKey[k]] : ''))}</span> → ${esc(fmtField(k, v))}</li>`).join('')}</ul>` : '<div>Download a CSV of all members’ details (one download, valid 48 hours).</div>';
