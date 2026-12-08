@@ -1533,6 +1533,7 @@ function renderApp() {
       <header class="topbar"><a class="brand pill" href="#overview" style="text-decoration:none;color:inherit" aria-label="${BRAND} dashboard">${LOCKUP}</a>
         <div class="me pill"><b id="meName"></b><span id="meRole"></span></div></header>
       <main id="main"></main>
+      <nav class="rail" id="rail" aria-label="All sections"></nav>
       <nav class="dock glass" id="dock" aria-label="Main sections"></nav>
       <div class="lens" id="lensMenu" role="dialog" aria-modal="true" aria-label="All sections"><img class="lens-peek" alt="" aria-hidden="true">
         <div class="lens-in"><div class="lens-acct"><button class="la" type="button" data-act="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Gym settings</span></button><a class="la" href="${WEBSITE_URL}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span>Website</span></a><button class="la la-out" type="button" data-act="signOut"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H3"/></svg><span>Sign out</span></button><button class="la-x" type="button" data-lens="close" aria-label="Close menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="lens-grid" id="nav"></div></div></div>
@@ -1556,6 +1557,22 @@ function renderApp() {
 /* ---------- design A + B: a dock for the main screens, a glass lens for everything ---------- */
 const DOCK_FOR = { owner: ['overview', 'members', 'attendance', 'finance'], manager: ['overview', 'members', 'attendance', 'renewals'], trainer: ['overview', 'me', 'clients', 'attendance'], receptionist: ['overview', 'members', 'attendance', 'enquiries'] };
 const DOCK_ICON = {
+  approvals: '<path d="M4 12.5l5 5L20 6.5"/>',
+  hiring: '<rect x="3.5" y="7" width="17" height="12.5" rx="2"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3.5 12.5h17"/>',
+  offers: '<path d="M3.5 12.5V4.5h8l9 9-8 8z"/><circle cx="8" cy="9" r="1.5"/>',
+  build: '<path d="M3 20.5h18M5 20.5V10l7-5.5 7 5.5v10.5M10 20.5v-6h4v6"/>',
+  payroll: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6.5 9.5v5M17.5 9.5v5"/>',
+  staff: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/><path d="M3 11.5a3 3 0 0 1 3-4.5M21 11.5a3 3 0 0 0-3-4.5"/>',
+  targets: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/>',
+  equipment: '<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/>',
+  team: '<circle cx="8" cy="15" r="4"/><path d="M11 12l8.5-8.5M16.5 6.5l2.5 2.5M14.5 8.5l2 2"/>',
+  content: '<path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="M14.5 7.5l3 3"/>',
+  themes: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M20.5 16l-5-5-9 8.5"/>',
+  recovery: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
+  backup: '<path d="M4 7c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 7v10c0 1.7 3.6 3 8 3s8-1.3 8-3V7M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+  web: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  out: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H3"/>',
   overview: '<rect x="3.5" y="3.5" width="7" height="8" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.5"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.5"/><rect x="3.5" y="14.5" width="7" height="6" rx="1.5"/>',
   members: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-1a5.5 5.5 0 0 1 11 0v1"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20v-1a5.5 5.5 0 0 0-3.5-5.1"/>',
   attendance: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M8.5 14.5l2.3 2.3 4.7-4.6"/>',
@@ -1576,6 +1593,9 @@ function renderNav(badges) {
   $('#dock').innerHTML = `<span class="dock-lens" aria-hidden="true"></span>` + mine.map(k => `<a href="#${k}" data-nav="dock" ${k === cur ? 'aria-current="page"' : ''}>${svgI(DOCK_ICON[k] || DOCK_ICON.overview)}<span>${esc(DOCK_LABEL[k] || (VIEWS.find(v => v[0] === k) || [])[1] || k)}</span>${badges[k] ? `<i class="count">${badges[k]}</i>` : ''}</a>`).join('')
     + `<button type="button" class="dock-all" data-lens="open" aria-expanded="false" aria-controls="lensMenu" ${inDock ? '' : 'aria-current="page"'}>${svgI(DOCK_ICON.all)}<span>${inDock ? 'All' : esc((VIEWS.find(v => v[0] === cur) || [])[1] || 'All')}</span>${Object.entries(badges).some(([k, n]) => n && !mine.includes(k)) ? '<i class="dot"></i>' : ''}</button>`;
   $('#nav').innerHTML = VIEWS.filter(([k]) => allowed(k)).map(([k, l]) => `<a href="#${k}" data-nav="lens" data-photo="${VIEW_PHOTO(k)}" ${k === cur ? 'aria-current="page"' : ''}><span>${esc(l)}</span>${badges[k] ? `<i class="count">${badges[k]}</i>` : ''}</a>`).join('');
+  const rail = $('#rail');
+  if (rail) rail.innerHTML = `<div class="rail-list">${VIEWS.filter(([k]) => allowed(k)).map(([k, l]) => `<a href="#${k}" data-nav="rail" ${k === cur ? 'aria-current="page"' : ''}>${svgI(DOCK_ICON[k] || DOCK_ICON.overview)}<span>${esc(l)}</span>${badges[k] ? `<i class="count">${badges[k]}</i>` : ''}</a>`).join('')}</div>
+    <div class="rail-foot"><button type="button" data-act="settings">${svgI(DOCK_ICON.settings)}<span>Gym settings</span></button><a href="${WEBSITE_URL}" target="_blank" rel="noopener">${svgI(DOCK_ICON.web)}<span>Website</span></a><button type="button" class="rail-out" data-act="signOut">${svgI(DOCK_ICON.out)}<span>Sign out</span></button></div>`;
   requestAnimationFrame(placeDockLens);
 }
 function placeDockLens() {
@@ -2134,3 +2154,7 @@ else {
     setTimeout(() => (authLeaving || Promise.resolve()).then(() => onSession(s)), 0);
   });
 }
+
+// Login card motion: the logo tumbles while signing in, and flips once when another button on the card is pressed.
+document.addEventListener("submit", e => { const card = e.target.closest?.(".auth-card"); if (!card) return; card.classList.add("busy"); setTimeout(() => card.classList.remove("busy"), 2600); }, true);
+document.addEventListener("click", e => { const b = e.target.closest?.(".auth-card button:not([type=submit]), .auth-card a"); if (!b) return; const card = b.closest(".auth-card"); card.classList.remove("tap"); void card.offsetWidth; card.classList.add("tap"); setTimeout(() => card.classList.remove("tap"), 850); }, true);
