@@ -560,3 +560,21 @@ a{color:#D9A273}
   100%{transform:translateY(5%) scale(1.06,.92)}}
 .brand.pill{background:none!important;border:0!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;padding:2px 0!important;gap:12px}
 @media (max-width:760px){.brand .tile{width:48px;height:48px;border-radius:12px}.brand .tile .mark{width:28px!important}}
+
+/* ---------- Copper Sweep: the logo tile stays still at the desk; a warm highlight crosses it every few seconds ---------- */
+.tile{position:relative}
+.tile .mark{animation:none!important}
+@media (prefers-reduced-motion:no-preference){
+  .tile::after{content:"";position:absolute;inset:-30%;pointer-events:none;mix-blend-mode:screen;
+    background:linear-gradient(105deg,transparent 40%,rgba(255,232,206,.55) 50%,transparent 60%);
+    transform:translateX(-110%);animation:jfs-sweep 9s cubic-bezier(.4,0,.2,1) 1.2s infinite}
+  :is(.logo,.brand):hover .tile::after{animation-duration:2.4s}
+}
+@keyframes jfs-sweep{0%{transform:translateX(-110%)}16%,100%{transform:translateX(110%)}}
+
+/* ---------- Rep Pulse: when a member is checked in, the barbell lifts once and a copper ring pulses out ---------- */
+.rep-pulse{position:fixed;left:50%;top:50%;z-index:61;width:84px;height:84px;margin:-42px 0 0 -42px;display:grid;place-items:center;pointer-events:none;
+  border-radius:22px;background:linear-gradient(160deg,#1d1d1f,#0a0a0b);border:1px solid rgba(201,138,85,.65);box-shadow:0 18px 40px -16px rgba(0,0,0,.9)}
+.rep-pulse .mark{width:46px;height:auto;overflow:visible}
+.rep-pulse .mark .m1{fill:#EEE6DA}.rep-pulse .mark .m2{fill:#D9A273}
+.rep-pulse i{position:absolute;inset:-6px;border:1.5px solid #D9A273;border-radius:28px;opacity:0}

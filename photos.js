@@ -17,6 +17,7 @@ const CSS = `.bd{position:fixed;inset:0;z-index:-3;overflow:hidden;background:#0
 @keyframes bd-pull{from{transform:scale(1.18)}to{transform:scale(1.05)}}
 @keyframes bd-panl{from{transform:scale(1.13) translate3d(3%,0,0)}to{transform:scale(1.13) translate3d(-3%,0,0)}}
 @keyframes bd-panr{from{transform:scale(1.13) translate3d(-3%,0,0)}to{transform:scale(1.13) translate3d(3%,0,0)}}
+@keyframes bd-hold{from{transform:scale(1.01)}to{transform:scale(1.05)}}
 @keyframes bd-rise{from{transform:scale(1.14) translate3d(0,3%,0)}to{transform:scale(1.14) translate3d(0,-2.5%,0)}}
 .bd::after{content:"";position:absolute;inset:0;z-index:3;background:var(--bd-scrim,linear-gradient(90deg,rgba(11,9,8,.82),rgba(11,9,8,.5) 60%,rgba(11,9,8,.38)),linear-gradient(0deg,rgba(11,9,8,.7),transparent 45%))}
 @media (orientation:portrait){.bd img[data-v=""],.bd img[data-v="-sm"]{object-position:var(--bd-x,50%) 50%}
@@ -34,6 +35,9 @@ export function createBackdrop(site, { scrim, still = false } = {}) {
   const [a, b] = el.querySelectorAll('img');
   let front = a, back = b, list = [], all = [], subset = null, cur = null, timer = 0, secs = 6, on = true, shot = 0;
   const MOVES = ['bd-push', 'bd-panl', 'bd-rise', 'bd-pull', 'bd-panr'];
+  // Hero shots (the building with its sign) stay on screen longer, with a slow, slight zoom so the whole building stays in view.
+  const HERO = { 'exterior-dusk': 2 };
+  const hold = id => HERO[id] || 1;
   // Phones held upright get the tall version where one exists; sharp screens get full-size photos,
   // and only small, low-resolution screens get the light 800px versions.
   const variant = id => (innerHeight > innerWidth * 1.15 && PORTRAIT_PHOTOS.includes(id)) ? '-p' : (innerWidth < 900 && (devicePixelRatio || 1) < 1.5 ? '-sm' : '');
@@ -48,7 +52,8 @@ export function createBackdrop(site, { scrim, still = false } = {}) {
     try { await img.decode(); } catch { /* still show it */ }
     if (cur !== id) return;                                 // a newer request won
     img.getAnimations().forEach(an => an.cancel());
-    img.style.setProperty('--bd-move', MOVES[shot++ % MOVES.length]);   // a different camera move each shot
+    img.style.setProperty('--bd-move', HERO[id] ? 'bd-hold' : MOVES[shot++ % MOVES.length]);   // a different camera move each shot
+    img.style.setProperty('--bd-s', (secs * hold(id) + 2) + 's');
     img.classList.remove('kb'); void img.offsetWidth; img.classList.add('on', 'kb');
     img.style.zIndex = 2; front.style.zIndex = 1;
     const old = front; front = img; back = old;
@@ -60,7 +65,7 @@ export function createBackdrop(site, { scrim, still = false } = {}) {
     setTimeout(() => { if (old !== front) old.classList.remove('on', 'kb'); }, mode === 'fade' ? 1700 : 1350);
     schedule();
   }
-  function schedule() { clearTimeout(timer); if (list.length > 1 && on && !document.hidden) timer = setTimeout(() => next(), secs * 1000); }
+  function schedule() { clearTimeout(timer); if (list.length > 1 && on && !document.hidden) timer = setTimeout(() => next(), secs * hold(cur) * 1000); }
   function next(opts) { if (!list.length) return; const i = list.indexOf(cur); show(list[(i + 1) % list.length], opts); }
   function setConfig(content) {
     const r = photoReel(content); secs = r.seconds; el.style.setProperty('--bd-s', (secs + 2) + 's');

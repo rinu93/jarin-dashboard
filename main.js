@@ -1,6 +1,6 @@
 import './styles.css';
 import { WEBSITE_URL } from './config.js';
-import { logoUrl, BRAND, LOCKUP, TAGLINE } from './brand.js';
+import { logoUrl, BRAND, LOCKUP, TAGLINE, MARK } from './brand.js';
 import { supabase, configured } from './supabase.js';
 import { DEFAULT_CONTENT, contentFromRows, OFFER_KINDS, LOGO_VIDEOS, WEEK, INTRO_SCREENS, introFor, GYM_PHOTOS, PHOTO_SITES, photoReel, PAGE_PHOTOS, PAGE_NAMES } from './content.js';
 import { mountReel } from './reel.js';
@@ -1994,8 +1994,8 @@ const ACT = {
   setTargets: () => targetsForm(), settings: () => settingsForm(), delete: d => confirmDelete(d.col, d.id),
   addExpense: () => expenseForm(), editExpense: d => expenseForm(d.id),
   delExpense: d => openModal('Delete expense?', '<p>This removes the expense permanently.</p>', { danger: true, submitLabel: 'Delete', submit: () => mutate(() => q(supabase.from('expenses').delete().eq('id', d.id)), 'Expense deleted') }),
-  checkin: d => { const m = S.members[d.id]; const date = ui.attDate || today(); return mutate(() => q(supabase.from('attendance').insert({ member_id: d.id, visit_date: date, visit_time: date === today() ? nowTime() : '12:00' })), `${m ? m.name : 'Member'} checked in`); },
-  checkinToday: d => { const m = S.members[d.id]; return mutate(() => q(supabase.from('attendance').insert({ member_id: d.id, visit_date: today(), visit_time: nowTime() })), `${m ? m.name : 'Member'} checked in`); },
+  checkin: d => { const m = S.members[d.id]; const date = ui.attDate || today(); return withPulse(mutate(() => q(supabase.from('attendance').insert({ member_id: d.id, visit_date: date, visit_time: date === today() ? nowTime() : '12:00' })), `${m ? m.name : 'Member'} checked in`)); },
+  checkinToday: d => { const m = S.members[d.id]; return withPulse(mutate(() => q(supabase.from('attendance').insert({ member_id: d.id, visit_date: today(), visit_time: nowTime() })), `${m ? m.name : 'Member'} checked in`)); },
   uncheck: d => mutate(() => q(supabase.from('attendance').delete().eq('id', d.id))),
   checkinPick: () => { ui.attDate = today(); location.hash = 'attendance'; setTimeout(() => { const s = $('#attSearch'); if (s) s.focus(); }, 50); },
   memberFilter: d => { ui.memberFilter = d.v; render(); }, renewSeg: d => { ui.renewSeg = d.v; render(); }, eqFilter: d => { ui.eqFilter = d.v; render(); }, enqFilter: d => { ui.enqFilter = d.v; render(); }, clientSeg: d => { ui.clientSeg = d.v; render(); },
@@ -2108,6 +2108,19 @@ document.addEventListener('submit', async e => {
   if (form.id === 'pwForm') { e.preventDefault(); const v = formValues(form); const { error } = await supabase.auth.updateUser({ password: v.password, data: { password_set: true } }); if (error) { $('#authMsg').innerHTML = `<div class="err">${esc(friendly(error))}</div>`; return; } recovery = false; toast('Password updated'); me = null; sessionUser = null; await onSession(session); }
 });
 let toastT;
+// Rep Pulse: a successful check-in is confirmed by the barbell lifting once and a copper ring pulsing out.
+async function withPulse(done) {
+  const ok = await done;
+  if (ok === false || matchMedia('(prefers-reduced-motion: reduce)').matches) return ok;
+  const el = document.createElement('div'); el.className = 'rep-pulse'; el.setAttribute('aria-hidden', 'true');
+  el.innerHTML = MARK + '<i></i>'; document.body.append(el);
+  const ease = 'cubic-bezier(.2,.75,.25,1)';
+  el.animate([{ opacity: 0, transform: 'translateY(12px) scale(.9)' }, { opacity: 1, transform: 'none', offset: .18 }, { opacity: 1, offset: .82 }, { opacity: 0, transform: 'translateY(-6px)' }], { duration: 1600, easing: ease });
+  el.querySelector('.mark').animate([{ transform: 'none' }, { transform: 'none', offset: .3 }, { transform: 'translateY(-9px) scale(1.1)', offset: .68 }, { transform: 'none' }], { duration: 990, delay: 150, easing: ease });
+  el.querySelector('i').animate([{ opacity: 0, transform: 'scale(.7)' }, { opacity: .7, transform: 'scale(1)', offset: .38 }, { opacity: 0, transform: 'scale(1.55)' }], { duration: 630, delay: 520, easing: 'ease-out' });
+  setTimeout(() => el.remove(), 1650);
+  return ok;
+}
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 3800); }
 
 /* ======================================================================
