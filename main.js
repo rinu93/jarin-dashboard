@@ -26,6 +26,7 @@ const VIEWS = [
   ['approvals', 'Approvals', OWN],
   ['me', 'My Work', ['manager', 'trainer', 'receptionist']],
   ['clients', 'My Clients', ALL],
+  ['workouts', 'Workout plans', ALL],
   ['members', 'Members', ALL],
   ['attendance', 'Check-ins', ALL],
   ['renewals', 'Renewals', ALL],
@@ -507,7 +508,7 @@ function vClients() {
       return `<tr><td><a class="mid who" href="#member-${m.id}">${esc(m.code)}</a></td><td><a class="who" href="#member-${m.id}">${esc(m.name)}</a><div class="meta">${esc(m.phone || '')}</div>${offersFor(m.id).length ? offerPills(m.id) : ''}</td><td>${esc(m.rel)}</td><td>${esc(m.plan)}</td><td>${esc(fmtDate(m.expiryDate))}</td><td><span class="chip ${m.st.cls}">${esc(m.st.label)}</span></td><td>${m.lv ? esc(fmtShort(m.lv)) : '—'}</td>
       <td><div class="row-actions">${canOffer() && inOfferWindow(m) ? `<button class="btn sm" data-act="addMemberOffer" data-id="${m.id}">Add offer</button>` : ''}${wa ? `<a class="btn sm" href="${wa}" target="_blank" rel="noopener">Follow up</a>` : ''}<button class="btn sm primary" data-act="renew" data-id="${m.id}">Renew</button></div></td></tr>`; }).join('')}
     </tbody></table>${rows.length ? '' : `<div class="empty">${all.length ? 'Nobody in this group.' : 'No clients linked yet. Members you register are linked to you automatically; members are also linked when you are set as their trainer.'}</div>`}</div></section>`
-    + (c.self ? wkPanel() : '');
+    ;
 }
 
 /* ======================================================================
@@ -655,7 +656,7 @@ function vApprovals() {
   const memberPayloadKey = { name: 'name', phone: 'phone', email: 'email', height_cm: 'heightCm', goal: 'goal', source: 'source', referred_by: 'referredBy', join_date: 'joinDate', notes: 'notes', brought_by: 'broughtBy' };
   const wkPend = (S.wplans || []).filter(p => p.status === 'pending');
   return header('Approvals', 'Requests that need the owner’s decision.')
-    + (wkPend.length ? `<section class="panel"><div class="panel-head"><h2>Workout plans to approve</h2><span class="meta">${wkPend.length} pending · all plans are under <a href="#clients">My Clients</a></span></div>
+    + (wkPend.length ? `<section class="panel"><div class="panel-head"><h2>Workout plans to approve</h2><span class="meta">${wkPend.length} pending · all plans are under <a href="#workouts">Workout plans</a></span></div>
     <div class="list">${wkPend.map(p => `<div class="li"><div><b>${esc(p.title)}</b><div class="meta">${esc(wkLevel(p.level))} · ${esc(money(p.price))} · ${(p.days || []).length} workouts · by ${esc(p.author_name || personName(p.author_id) || 'a trainer')}</div></div>
       <div class="actions"><button class="btn sm" data-act="wkView" data-id="${p.id}">View</button><button class="btn sm" data-act="wkStatus" data-id="${p.id}" data-v="draft">Send back</button><button class="btn sm primary" data-act="wkStatus" data-id="${p.id}" data-v="published">Approve & publish</button></div></div>`).join('')}</div></section>` : '')
     + `<section class="panel"><div class="panel-head"><h2>Member detail changes & exports</h2><span class="meta">${pend.length} pending</span></div>
@@ -1530,7 +1531,7 @@ async function loadHire() {
   S.hire = { jobs, comments, cands, apps, events };
 }
 
-const VIEW_FN = { hiring: vHiring, candidate: vCandidate, build: vBuild, recovery: vRecovery, content: vContent, themes: vThemes, backup: vBackup, overview: vOverview, approvals: vApprovals, me: vMe, clients: vClients, member: vMember, members: vMembers, attendance: vAttendance, renewals: vRenewals, enquiries: vEnquiries, offers: vOffers, finance: vFinance, payroll: vPayroll, staff: vStaff, targets: vTargets, equipment: vEquipment, team: vTeam };
+const VIEW_FN = { hiring: vHiring, candidate: vCandidate, build: vBuild, recovery: vRecovery, content: vContent, themes: vThemes, backup: vBackup, overview: vOverview, approvals: vApprovals, workouts: vWorkouts, me: vMe, clients: vClients, member: vMember, members: vMembers, attendance: vAttendance, renewals: vRenewals, enquiries: vEnquiries, offers: vOffers, finance: vFinance, payroll: vPayroll, staff: vStaff, targets: vTargets, equipment: vEquipment, team: vTeam };
 
 /* ======================================================================
    App shell & auth screens
@@ -1553,7 +1554,7 @@ function renderApp() {
   const recent = isOwner() ? S.recoveryLog.find(r => r.ok && ['set_login', 'reset_link'].includes(r.action) && diffDays(today(), String(r.at).slice(0, 10)) <= 14) : null;
   main.innerHTML = (recent ? `<div class="banner warn">On ${esc(fmtDate(String(recent.at).slice(0, 10)))}, ${esc(recent.manager_name || 'a manager')} used your recovery PIN (${recent.action === 'set_login' ? 'changed your login' : 'sent a password reset link'}). If you didn’t ask for this, change your PIN in <a href="#team">Logins &amp; Access</a>.</div>` : '') + (needPw ? `<div class="banner" style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><span>You signed in with an email link. Set a password so you can sign in normally next time.</span><button class="btn sm primary" data-act="setPassword">Set password</button></div>` : '') + (loading ? '<div class="empty">Loading your gym records…</div>' : VIEW_FN[view]());
   const rb = renewalBuckets();
-  const badges = { renewals: rb.due7.length, equipment: list('equipment').filter(e => eqState(e).cls === 'bad').length, enquiries: S.enquiries.filter(e => e.status === 'New').length, hiring: isManager() && S.hire ? S.hire.apps.filter(a => a.status === 'New').length : 0, approvals: isOwner() ? pendingApprovals() : 0, team: S.profiles.filter(p => p.role === 'pending' && p.portal !== 'member').length };
+  const badges = { renewals: rb.due7.length, equipment: list('equipment').filter(e => eqState(e).cls === 'bad').length, enquiries: S.enquiries.filter(e => e.status === 'New').length, hiring: isManager() && S.hire ? S.hire.apps.filter(a => a.status === 'New').length : 0, approvals: isOwner() ? pendingApprovals() : 0, workouts: isManager() ? (S.wplans || []).filter(p => p.status === 'pending').length : 0, team: S.profiles.filter(p => p.role === 'pending' && p.portal !== 'member').length };
   renderNav(badges);
   viewChanged();
   document.body.classList.remove('authpage');
@@ -1573,6 +1574,7 @@ const DOCK_ICON = {
   staff: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/><path d="M3 11.5a3 3 0 0 1 3-4.5M21 11.5a3 3 0 0 0-3-4.5"/>',
   targets: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/>',
   equipment: '<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/>',
+  workouts: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 10l1.5 1.5 3-3M8.5 16l1.5 1.5 3-3M15 10.5h1M15 16.5h1"/>',
   team: '<circle cx="8" cy="15" r="4"/><path d="M11 12l8.5-8.5M16.5 6.5l2.5 2.5M14.5 8.5l2 2"/>',
   content: '<path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="M14.5 7.5l3 3"/>',
   themes: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M20.5 16l-5-5-9 8.5"/>',
@@ -2013,10 +2015,13 @@ function wkAccess(m, plan) {
   if (plan.level === 'beginner' && m.plan === 'Annual' && m.expiryDate && m.expiryDate >= today()) return 'annual';
   return null;
 }
+function vWorkouts() {
+  return header('Workout plans', isManager() ? 'Plans members see in the Member portal. Trainers write plans and send them to you for approval.' : 'Write a workout plan and send it for approval. It goes live for members once the Owner or a Manager approves it.') + wkPanel();
+}
 function wkPanel() {
   const plans = (S.wplans || []).filter(p => isManager() || p.status === 'published' || p.author_id === me.id);
   const pend = plans.filter(p => p.status === 'pending').length;
-  return `<section class="panel"><div class="panel-head"><div><h2>Workout plans</h2><div class="meta">Members see published plans in the Member portal. Day 1 is a free preview; the rest unlocks when a payment is recorded on the member.${isManager() ? '' : ' Your plans go live after the Owner or a Manager approves them.'}</div></div>
+  return `<section class="panel"><div class="panel-head"><div><h2>All plans</h2><div class="meta">Members see published plans in the Member portal. Day 1 is a free preview; the rest unlocks when a payment is recorded on the member.${isManager() ? '' : ' Your plans go live after the Owner or a Manager approves them.'}</div></div>
     <div class="actions">${isManager() && pend ? `<span class="chip warn">${pend} waiting for approval</span>` : ''}<button class="btn primary" data-act="wkNew">New plan</button></div></div>
     ${plans.length ? `<div class="tbl-wrap"><table><thead><tr><th>Plan</th><th>Level</th><th class="num">Price</th><th>Workouts</th><th>By</th><th>Status</th><th class="num">Members</th><th></th></tr></thead><tbody>
     ${plans.map(p => { const [sl, sc] = WK_STATUS[p.status] || [p.status, 'neutral'];
