@@ -49,7 +49,8 @@ const PLANS = { 'Monthly': 1, 'Quarterly': 3, 'Half-yearly': 6, 'Annual': 12 };
 // Employee records are for employees only; the owner has a separate owner profile.
 const JOB_TITLES = ['Manager', 'Trainer', 'Receptionist', 'Housekeeping', 'Other'];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const EQ_CATS = ['Cardio', 'Strength machine', 'Free weights', 'Functional', 'Other'];
+const EQ_CATS = ['Cardio', 'Strength machine', 'Functional', 'Benches & racks', 'Free weights', 'Accessories', 'Other'];
+const EQ_MUSCLES = [['all', 'All'], ['Legs', /quad|hamstring|glute|calves|calf|legs/i], ['Chest', /chest/i], ['Back', /back|lats/i], ['Shoulders', /shoulder/i], ['Arms', /biceps|triceps|forearm|arms|grip/i], ['Core', /core|abs\b|oblique/i], ['Cardio', /heart and lungs/i], ['Full body', /full body/i]];
 const EQ_STATES = ['Working', 'Under repair', 'Out of order'];
 const GOALS = ['Weight loss', 'Muscle gain', 'General fitness', 'Strength', 'Endurance', 'Flexibility & mobility', 'Rehab / injury recovery', 'Sports performance', 'Other'];
 const SOURCES = ['Walk-in', 'Referral', 'Instagram', 'Facebook', 'Google search', 'Google Maps', 'WhatsApp', 'Website', 'Flyer / banner', 'Corporate tie-up', 'Returning member', 'Other'];
@@ -128,11 +129,12 @@ function monthCheckins(month) { let n = 0; for (const [d, v] of Object.entries(S
 function achieved(month) { const ps = payments(month); return { newMembers: ps.filter(p => p.type === 'new').length, renewals: ps.filter(p => p.type === 'renewal').length, revenue: ps.reduce((s, p) => s + Number(p.amount || 0), 0), checkins: monthCheckins(month) }; }
 function personalAchieved(profileId, month) { const ps = payments(month).filter(p => p.by && p.by === profileId); return { newMembers: ps.filter(p => p.type === 'new').length, renewals: ps.filter(p => p.type === 'renewal').length, revenue: ps.reduce((s, p) => s + Number(p.amount || 0), 0) }; }
 const lastVisit = id => { let d = ''; for (const [day, v] of Object.entries(S.attendance)) if (day > d && v.checkins.some(c => c.id === id)) d = day; return d; };
-const nextService = e => e.lastService ? addDays(e.lastService, Number(e.intervalDays || 90)) : null;
+const nextService = e => { if (!e.intervalDays) return null; const from = e.lastService || e.purchaseDate; return from ? addDays(from, Number(e.intervalDays)) : null; };
 function eqState(e) {
   if (e.status === 'Out of order') return { label: 'Out of order', cls: 'bad' };
   if (e.status === 'Under repair') return { label: 'Under repair', cls: 'warn' };
-  const n = nextService(e); if (!n) return { label: 'No service date', cls: 'neutral' };
+  if (!e.intervalDays) return { label: 'Working', cls: 'good' };
+  const n = nextService(e); if (!n) return { label: 'Add purchase date', cls: 'neutral' };
   const d = diffDays(n, today());
   if (d < 0) return { label: `Service overdue ${-d}d`, cls: 'bad' };
   if (d <= 14) return { label: d === 0 ? 'Service due today' : `Service in ${d}d`, cls: 'warn' };
@@ -206,7 +208,7 @@ async function q(promise) { const { data, error } = await promise; if (error) th
 
 async function loadAll() {
   const since = addDays(today(), -400);
-  const [mem, pay, att, eq, logs, tg, st, staff, spay, satt, stg, prl, offers, moff, enq, exp, req, inv, prof, content, recStatus, recLog, wplans, wlogs] = await Promise.all([
+  const [mem, pay, att, eq, logs, tg, st, staff, spay, satt, stg, prl, offers, moff, enq, exp, req, inv, prof, content, recStatus, recLog, wplans, wlogs, eqCosts, svcCosts] = await Promise.all([
     q(supabase.from('members').select('*')),
     q(supabase.from('payments').select('*')),
     q(supabase.from('attendance').select('id,member_id,visit_date,visit_time').gte('visit_date', since).limit(100000)),
@@ -231,6 +233,8 @@ async function loadAll() {
     isOwner() ? q(supabase.from('recovery_log').select('*').order('at', { ascending: false }).limit(30)).catch(() => []) : [],
     q(supabase.from('workout_plans').select('*').order('sort').order('created_at')).catch(() => []),
     q(supabase.from('workout_logs').select('member_id,plan_id,day_no,done_on,items,total').gte('done_on', since).limit(100000)).catch(() => []),
+    isOwner() ? q(supabase.from('equipment_costs').select('*')).catch(() => []) : [],
+    isOwner() ? q(supabase.from('service_costs').select('*')).catch(() => []) : [],
   ]);
   const M = {};
   for (const m of mem) M[m.id] = { code: m.member_code || '', name: m.name, phone: m.phone, email: m.email, heightCm: m.height_cm, weightKg: m.weight_kg, goal: m.goal, source: m.source, referredBy: m.referred_by, offer: m.offer, plan: m.plan, fee: Number(m.fee), joinDate: m.join_date, expiryDate: m.expiry_date, trainerId: m.trainer_id, broughtBy: m.brought_by, frozen: m.frozen, notes: m.notes, createdAt: m.created_at, payments: [] };
@@ -238,8 +242,10 @@ async function loadAll() {
   const A = {};
   for (const a of att) (A[a.visit_date] ||= { checkins: [] }).checkins.push({ rowId: a.id, id: a.member_id, name: M[a.member_id]?.name || 'Former member', time: String(a.visit_time).slice(0, 5) });
   const E = {};
-  for (const e of eq) E[e.id] = { name: e.name, category: e.category, brand: e.brand, purchaseDate: e.purchase_date, vendor: e.vendor, lastService: e.last_service, intervalDays: e.interval_days, status: e.status, notes: e.notes, logs: [] };
-  for (const l of logs) if (E[l.equipment_id]) E[l.equipment_id].logs.push({ id: l.id, date: l.serviced_on, cost: Number(l.cost), tech: l.technician, work: l.work });
+  const EC = Object.fromEntries((eqCosts || []).map(c => [c.equipment_id, c])), SC = Object.fromEntries((svcCosts || []).map(c => [c.log_id, Number(c.cost)]));
+  for (const e of eq) { const c = EC[e.id]; E[e.id] = { name: e.name, category: e.category, brand: e.brand, model: e.model, qty: Number(e.qty ?? 1), unit: e.unit || 'pcs', specs: e.specs, workouts: e.workouts, muscles: e.muscles, warrantyUntil: e.warranty_until, quoteNo: e.quote_no, purchaseDate: e.purchase_date, vendor: e.vendor, lastService: e.last_service, intervalDays: e.interval_days, status: e.status, notes: e.notes, logs: [],
+    cost: c ? { unitPrice: Number(c.unit_price), gstPct: Number(c.gst_pct), quoteDate: c.quote_date, notes: c.notes } : null }; }
+  for (const l of logs) if (E[l.equipment_id]) E[l.equipment_id].logs.push({ id: l.id, date: l.serviced_on, cost: SC[l.id] ?? null, tech: l.technician, work: l.work, bill: l.bill_path, by: l.logged_by });
   const T = {}; for (const t of tg) T[t.month] = { revenue: t.revenue, newMembers: t.new_members, renewals: t.renewals, checkins: t.checkins };
   const SF = {}; for (const s of staff) SF[s.id] = { code: s.employee_code || '', name: s.name, title: s.role, phone: s.phone, email: s.email, joinDate: s.join_date, shift: s.shift, weeklyOff: s.weekly_off, active: s.active, notes: s.notes, profileId: s.profile_id };
   const P = {}; for (const p of spay) P[p.staff_id] = Number(p.monthly_salary);
@@ -737,15 +743,47 @@ function vTargets() {
     <section class="panel"><div class="panel-head"><h2>Revenue · 6 months</h2><span class="legend"><span><i style="background:var(--surface-2);border:1px dashed var(--bar2)"></i>Target</span><span><i style="background:var(--bar2)"></i>Achieved</span></span></div>${pairChart(hist, { fmt: moneyK })}</section>`;
 }
 
-function vEquipment() {
-  let rows = list('equipment').map(e => ({ ...e, st: eqState(e), next: nextService(e) })).sort((a, b) => (a.next || '9').localeCompare(b.next || '9'));
-  const c = { all: rows.length, attention: rows.filter(r => ['bad', 'warn'].includes(r.st.cls)).length }; if (ui.eqFilter === 'attention') rows = rows.filter(r => ['bad', 'warn'].includes(r.st.cls));
-  return header('Equipment', `${c.all} machines tracked`, `<button class="btn primary" data-act="addEquipment">Add equipment</button>`)
-    + `<section class="panel"><div class="toolbar"><div class="seg" role="group" aria-label="Filter">${[['all', 'All'], ['attention', 'Needs attention']].map(([k, l]) => `<button data-act="eqFilter" data-v="${k}" aria-pressed="${ui.eqFilter === k}">${l} <span class="meta">${c[k]}</span></button>`).join('')}</div></div>
-    <div class="tbl-wrap"><table><thead><tr><th>Equipment</th><th>Category</th><th>Last service</th><th>Next service</th><th>Status</th><th></th></tr></thead><tbody>
-    ${rows.map(e => `<tr><td><div class="who">${esc(e.name)}</div><div class="meta">${esc([e.brand, e.vendor && ('Vendor: ' + e.vendor)].filter(Boolean).join(' · '))}</div></td><td>${esc(e.category || '')}</td><td>${esc(fmtDate(e.lastService))}</td><td>${esc(fmtDate(e.next))} <span class="meta">every ${Number(e.intervalDays || 90)}d</span></td><td><span class="chip ${e.st.cls}">${esc(e.st.label)}</span></td>
-      <td><div class="row-actions"><button class="btn sm primary" data-act="logService" data-id="${e.id}">Log service</button><button class="btn sm" data-act="eqHistory" data-id="${e.id}">History</button><button class="btn sm" data-act="editEquipment" data-id="${e.id}">Edit</button>${isManager() ? `<button class="btn sm danger" data-act="delete" data-col="equipment" data-id="${e.id}">Delete</button>` : ''}</div></td></tr>`).join('')}
-    </tbody></table>${rows.length ? '' : `<div class="empty">${c.all ? 'Nothing needs attention.' : 'No equipment yet.'}</div>`}</div></section>`;
+const eqQty = e => e.unit === 'kg' ? `${Number(e.qty).toLocaleString('en-IN')} kg` : String(Number(e.qty || 1));
+const eqLine = e => e.cost ? e.cost.unitPrice * Number(e.qty || 1) : 0;
+const eqGst = e => e.cost ? eqLine(e) * e.cost.gstPct / 100 : 0;
+const svcSpend = e => e.logs.reduce((t, l) => t + Number(l.cost || 0), 0);
+function vEquipment() { return isManager() ? vEquipmentFull() : vEquipmentFloor(); }
+function vEquipmentFull() {
+  const all = list('equipment').map(e => ({ ...e, st: eqState(e), next: nextService(e) }));
+  const cats = EQ_CATS.filter(c => all.some(e => e.category === c));
+  let rows = all.slice().sort((a, b) => (EQ_CATS.indexOf(a.category) - EQ_CATS.indexOf(b.category)) || a.name.localeCompare(b.name));
+  const c = { all: rows.length, attention: rows.filter(r => ['bad', 'warn'].includes(r.st.cls)).length };
+  if (ui.eqFilter === 'attention') rows = rows.filter(r => ['bad', 'warn'].includes(r.st.cls));
+  if (ui.eqCat && ui.eqCat !== 'all') rows = rows.filter(r => r.category === ui.eqCat);
+  const own = isOwner();
+  let kpis = '';
+  if (own) {
+    const line = all.reduce((t, e) => t + eqLine(e), 0), gst = all.reduce((t, e) => t + eqGst(e), 0), svc = all.reduce((t, e) => t + svcSpend(e), 0);
+    const quotes = [...new Set(all.map(e => e.quoteNo).filter(Boolean))];
+    kpis = `<div class="kpis">${kpi('Equipment cost', esc(money(line + gst)), `${esc(money(line))} + ${esc(money(gst))} GST`)}${kpi('Items', String(all.length), `${all.filter(e => e.intervalDays).length} on a service schedule`)}${kpi('Service spend', esc(money(svc)), (n => `${n} service${n === 1 ? '' : 's'} logged`)(all.reduce((t, e) => t + e.logs.length, 0)))}${kpi('Purchase dates', String(all.filter(e => e.purchaseDate).length) + ' / ' + all.length, quotes.length ? 'Quote ' + esc(quotes.join(', ')) : 'Add them when items arrive', { alert: all.some(e => !e.purchaseDate) })}</div>`;
+  }
+  return header('Equipment', `${c.all} items · ${c.attention} need attention${own ? '' : ' · prices are visible to the owner only'}`, `<button class="btn primary" data-act="addEquipment">Add equipment</button>`) + kpis
+    + `<section class="panel"><div class="toolbar"><div class="seg" role="group" aria-label="Filter">${[['all', 'All'], ['attention', 'Needs attention']].map(([k, l]) => `<button data-act="eqFilter" data-v="${k}" aria-pressed="${ui.eqFilter === k}">${l} <span class="meta">${c[k]}</span></button>`).join('')}</div>
+      <select class="field-inline eq-cat" data-act-change="eqCat" aria-label="Category"><option value="all">All categories</option>${cats.map(k => `<option ${ui.eqCat === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
+    <div class="tbl-wrap"><table class="eq-tbl"><thead><tr><th>Equipment</th><th>Category</th><th class="num">Qty</th><th>Purchased</th><th>Next service</th><th>Status</th>${own ? '<th class="num">Cost (incl. GST)</th>' : ''}<th></th></tr></thead><tbody>
+    ${rows.map(e => `<tr><td><button class="linkish who" data-act="eqDetails" data-id="${e.id}">${esc(e.name)}</button><div class="meta">${esc([e.brand, e.model].filter(Boolean).join(' '))}</div></td><td>${esc(e.category || '')}</td><td class="num">${esc(eqQty(e))}</td>
+      <td>${e.purchaseDate ? esc(fmtDate(e.purchaseDate)) : '<span class="meta">Not set</span>'}</td>
+      <td>${e.intervalDays ? `${e.next ? esc(fmtDate(e.next)) + ' ' : ''}<span class="meta">every ${Number(e.intervalDays)}d</span>` : '<span class="meta">No schedule</span>'}</td><td><span class="chip ${e.st.cls}">${esc(e.st.label)}</span></td>
+      ${own ? `<td class="num">${e.cost ? esc(money(eqLine(e) + eqGst(e))) + `<div class="meta">${esc(eqQty(e))} × ${esc(money(e.cost.unitPrice))}${e.unit === 'kg' ? '/kg' : ''}</div>` : '<span class="meta">Not set</span>'}</td>` : ''}
+      <td><div class="row-actions">${e.intervalDays || e.logs.length ? `<button class="btn sm primary" data-act="logService" data-id="${e.id}">Log service</button>` : ''}<button class="btn sm" data-act="eqDetails" data-id="${e.id}">Details</button><button class="btn sm" data-act="editEquipment" data-id="${e.id}">Edit</button></div></td></tr>`).join('')}
+    </tbody></table>${rows.length ? '' : `<div class="empty">${c.all ? 'Nothing here.' : 'No equipment yet.'}</div>`}</div></section>`;
+}
+function vEquipmentFloor() {
+  const m = EQ_MUSCLES.find(x => x[0] === ui.eqMuscle) || EQ_MUSCLES[0];
+  const all = list('equipment').filter(e => e.muscles !== '—');
+  const rows = m[0] === 'all' ? all : all.filter(e => m[1].test(e.muscles || '') || (m[0] !== 'Full body' && m[0] !== 'Cardio' && /full body/i.test(e.muscles || '')));
+  const groups = EQ_CATS.map(c => [c, rows.filter(e => e.category === c).sort((a, b) => a.name.localeCompare(b.name))]).filter(g => g[1].length);
+  const down = all.filter(e => e.status !== 'Working');
+  return header('Equipment', 'What is on the floor and what each one trains')
+    + (down.length ? `<div class="banner">Not in use right now: ${down.map(e => `<b>${esc(e.name)}</b> (${esc(e.status.toLowerCase())})`).join(', ')}. Tell the manager if you spot anything else.</div>` : '')
+    + `<section class="panel"><div class="toolbar"><div class="seg wrap" role="group" aria-label="Find by muscle">${EQ_MUSCLES.map(([k]) => `<button data-act="eqMuscle" data-v="${esc(k)}" aria-pressed="${m[0] === k}">${esc(k === 'all' ? 'All' : k)}</button>`).join('')}</div></div>
+    ${groups.map(([cat, list]) => `<h3 class="eq-h">${esc(cat)} <span class="meta">${list.length}</span></h3><ul class="eq-floor">${list.map(e => `<li><div class="eq-top"><b>${esc(e.name)}</b>${Number(e.qty) > 1 || e.unit === 'kg' ? `<span class="meta">× ${esc(eqQty(e))}</span>` : ''}${e.status !== 'Working' ? `<span class="chip ${e.status === 'Out of order' ? 'bad' : 'warn'}">${esc(e.status)}</span>` : ''}</div>
+      <div class="eq-use">${esc(e.workouts || '')}</div>${e.muscles ? `<div class="eq-mus">${e.muscles.split(/,\s*|\s+and\s+(?=heart)/).map(x => `<span>${esc(x.charAt(0).toUpperCase() + x.slice(1))}</span>`).join('')}</div>` : ''}</li>`).join('')}</ul>`).join('') || '<div class="empty">No equipment for this muscle group.</div>'}</section>`;
 }
 
 function accessChip(p) {
@@ -1200,7 +1238,7 @@ async function runRecovery(form) {
 /* ======================================================================
    OWNER: backup & restore (Excel)
    ====================================================================== */
-const BACKUP_TABLES = ['settings', 'members', 'workout_plans', 'payments', 'attendance', 'workout_logs', 'member_history', 'member_offers', 'staff', 'staff_pay', 'staff_attendance', 'staff_targets', 'payroll', 'targets', 'equipment', 'service_logs', 'expenses', 'offers', 'enquiries'];
+const BACKUP_TABLES = ['settings', 'members', 'workout_plans', 'payments', 'attendance', 'workout_logs', 'member_history', 'member_offers', 'staff', 'staff_pay', 'staff_attendance', 'staff_targets', 'payroll', 'targets', 'equipment', 'equipment_costs', 'service_logs', 'service_costs', 'expenses', 'offers', 'enquiries'];
 const JSON_COLS = new Set(['changes', 'payload', 'price_rows', 'days', 'items']);
 function vBackup() {
   const r = ui.restore;
@@ -1749,12 +1787,13 @@ function fieldsHtml(fields, v = {}) {
     let inp;
     if (f.type === 'select') inp = `<select id="${id}" name="${f.k}">${f.blank ? `<option value="">${esc(f.blank === true ? '— Select —' : f.blank)}</option>` : ''}${f.options.map(o => { const [ov, ol] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(ov)}" ${String(ov) === String(val) ? 'selected' : ''}>${esc(ol)}</option>`; }).join('')}</select>`;
     else if (f.type === 'textarea') inp = `<textarea id="${id}" name="${f.k}" ${f.req ? 'required' : ''} ${f.ph ? `placeholder="${esc(f.ph)}"` : ''}>${esc(val)}</textarea>`;
+    if (f.type === 'file') inp = `<input id="${id}" name="${f.k}" type="file" ${f.accept ? `accept="${esc(f.accept)}"` : ''} ${f.req ? 'required' : ''}>`;
     else if (f.type === 'checkbox') return `<label class="${cls}" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="${id}" name="${f.k}" ${val ? 'checked' : ''} style="width:auto"> ${esc(f.label)}</label>`;
     else inp = `<input id="${id}" name="${f.k}" type="${f.type || 'text'}" value="${esc(val)}" ${f.req ? 'required' : ''} ${f.type === 'number' ? `${f.allowNeg ? '' : 'min="0"'} step="${f.step || 'any'}"` : ''} ${f.ph ? `placeholder="${esc(f.ph)}"` : ''}>`;
     return `<label class="${cls}" for="${id}">${esc(f.label)}${f.req ? ' *' : ''}${inp}${f.hint ? `<span class="hint">${esc(f.hint)}</span>` : ''}</label>`;
   }).join('')}</div>`;
 }
-function formValues(form) { const o = {}; for (const el of form.elements) { if (!el.name || (el.type === 'radio' && !el.checked)) continue; o[el.name] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? (el.value === '' ? '' : Number(el.value)) : el.value.trim(); } return o; }
+function formValues(form) { const o = {}; for (const el of form.elements) { if (!el.name || (el.type === 'radio' && !el.checked)) continue; o[el.name] = el.type === 'file' ? (el.files[0] || null) : el.type === 'checkbox' ? el.checked : el.type === 'number' ? (el.value === '' ? '' : Number(el.value)) : el.value.trim(); } return o; }
 const trainerOptions = () => list('staff').filter(s => s.active !== false && /trainer|owner|manager/i.test(s.title)).sort((a, b) => a.name.localeCompare(b.name)).map(s => [s.id, `${s.name} (${s.title})`]);
 const staffLoginOptions = (current) => {
   const opts = [[me.id, `Me (${me.full_name || 'owner'})`], ...list('staff').filter(s => s.profileId && s.profileId !== me.id).map(s => [s.profileId, `${s.name} (${s.code})`])];
@@ -1863,21 +1902,73 @@ function staffForm(id) {
     submit: v => mutate(() => saveStaff(id, v), id ? 'Employee updated' : 'Employee added'),
   });
 }
-const EQ_FIELDS = [{ k: 'name', label: 'Equipment name', req: true, full: true }, { k: 'category', label: 'Category', type: 'select', options: EQ_CATS }, { k: 'brand', label: 'Brand / model' }, { k: 'purchaseDate', label: 'Purchase date', type: 'date' }, { k: 'vendor', label: 'Service vendor' }, { k: 'lastService', label: 'Last service date', type: 'date' }, { k: 'intervalDays', label: 'Service every (days)', type: 'number', def: 90 }, { k: 'status', label: 'Condition', type: 'select', options: EQ_STATES }, { k: 'notes', label: 'Notes', type: 'textarea', full: true }];
-const eqRow = v => ({ name: v.name, category: v.category, brand: v.brand || null, purchase_date: v.purchaseDate || null, vendor: v.vendor || null, last_service: v.lastService || null, interval_days: Number(v.intervalDays || 90), status: v.status, notes: v.notes || null });
-function eqForm(id) { const e = id ? S.equipment[id] : { category: 'Cardio', intervalDays: 90, status: 'Working' }; openModal(id ? 'Edit equipment' : 'Add equipment', fieldsHtml(EQ_FIELDS, e), { submit: v => mutate(() => id ? q(supabase.from('equipment').update(eqRow(v)).eq('id', id)) : q(supabase.from('equipment').insert(eqRow(v))), id ? 'Equipment updated' : 'Equipment added') }); }
+const EQ_FIELDS = () => [{ sec: 'Item' }, { k: 'name', label: 'Equipment name', req: true, full: true }, { k: 'category', label: 'Category', type: 'select', options: EQ_CATS }, { k: 'brand', label: 'Brand' }, { k: 'model', label: 'Model number' }, { k: 'qty', label: 'Quantity', type: 'number', def: 1 }, { k: 'unit', label: 'Counted in', type: 'select', options: [['pcs', 'Pieces'], ['kg', 'Kilograms (total weight)']] },
+  { k: 'specs', label: 'Specifications', type: 'textarea', full: true },
+  { sec: 'For trainers' }, { k: 'workouts', label: 'Workouts it is used for', type: 'textarea', full: true, ph: 'e.g. Squats, bench press, shoulder press' }, { k: 'muscles', label: 'Muscles trained', full: true, ph: 'e.g. Legs, chest, shoulders' },
+  { sec: 'Purchase and service' }, { k: 'purchaseDate', label: 'Purchase / installation date', type: 'date', hint: 'Service reminders count from this date until the first service' }, { k: 'warrantyUntil', label: 'Warranty until', type: 'date' }, { k: 'quoteNo', label: 'Quote / invoice number' }, { k: 'vendor', label: 'Service vendor' },
+  { k: 'lastService', label: 'Last service date', type: 'date' }, { k: 'intervalDays', label: 'Service every (days)', type: 'number', hint: 'Leave blank for items that need no servicing' }, { k: 'status', label: 'Condition', type: 'select', options: EQ_STATES }, { k: 'notes', label: 'Notes', type: 'textarea', full: true },
+  ...(isOwner() ? [{ sec: 'Cost (only you can see this)' }, { k: 'unitPrice', label: 'Price per piece / per kg (before GST)', type: 'number' }, { k: 'gstPct', label: 'GST %', type: 'number', def: 18 }] : [])];
+const eqRow = v => ({ name: v.name, category: v.category, brand: v.brand || null, model: v.model || null, qty: Number(v.qty || 1), unit: v.unit || 'pcs', specs: v.specs || null, workouts: v.workouts || null, muscles: v.muscles || null, purchase_date: v.purchaseDate || null, warranty_until: v.warrantyUntil || null, quote_no: v.quoteNo || null, vendor: v.vendor || null, last_service: v.lastService || null, interval_days: v.intervalDays === '' || v.intervalDays == null ? null : Number(v.intervalDays), status: v.status, notes: v.notes || null });
+function eqForm(id) {
+  const e = id ? { ...S.equipment[id], unitPrice: S.equipment[id].cost?.unitPrice ?? '', gstPct: S.equipment[id].cost?.gstPct ?? 18 } : { category: 'Cardio', intervalDays: 90, status: 'Working', qty: 1, unit: 'pcs', gstPct: 18 };
+  openModal(id ? `Edit · ${e.name}` : 'Add equipment', fieldsHtml(EQ_FIELDS(), e) + (id ? `<div class="modal-extra"><button type="button" class="btn sm danger" data-act="delete" data-col="equipment" data-id="${id}">Delete this item</button></div>` : ''), {
+    submit: v => mutate(async () => {
+      let eid = id;
+      if (id) await q(supabase.from('equipment').update(eqRow(v)).eq('id', id));
+      else eid = (await q(supabase.from('equipment').insert(eqRow(v)).select('id').single())).id;
+      if (isOwner() && eid && v.unitPrice !== '') await q(supabase.from('equipment_costs').upsert({ equipment_id: eid, unit_price: Number(v.unitPrice || 0), gst_pct: Number(v.gstPct ?? 18), updated_at: new Date().toISOString() }, { onConflict: 'equipment_id' }));
+    }, id ? 'Equipment updated' : 'Equipment added'),
+  });
+}
+const billName = f => `${Date.now()}-${String(f.name || 'bill').replace(/[^\w.-]+/g, '_').slice(-60)}`;
+async function uploadBill(eqId, file) {
+  if (!file) return null; if (file.size > 10 * 1024 * 1024) throw new Error('The bill is larger than 10 MB. Take a smaller photo or a PDF.');
+  const path = `${eqId}/${billName(file)}`; const { error } = await supabase.storage.from('equipment-bills').upload(path, file, { contentType: file.type || undefined }); if (error) throw error; return path;
+}
+const BILL_FIELD = { k: 'bill', label: 'Bill or receipt', type: 'file', accept: 'application/pdf,image/*', full: true, hint: 'PDF or photo, up to 10 MB. Optional.' };
 function serviceForm(id) {
   const e = S.equipment[id]; if (!e) return;
-  openModal(`Log service · ${e.name}`, fieldsHtml([{ k: 'date', label: 'Service date', type: 'date', req: true }, { k: 'cost', label: 'Cost', type: 'number' }, { k: 'tech', label: 'Technician / vendor', def: e.vendor || '' }, { k: 'status', label: 'Condition after service', type: 'select', options: EQ_STATES }, { k: 'work', label: 'Work done', type: 'textarea', full: true, req: true }, ...(isOwner() ? [{ k: 'asExpense', label: 'Also record the cost as an expense', type: 'checkbox', full: true }] : [])], { date: today(), status: 'Working', asExpense: true }), {
+  openModal(`Log service · ${e.name}`, fieldsHtml([{ k: 'date', label: 'Service date', type: 'date', req: true }, { k: 'tech', label: 'Technician / vendor', def: e.vendor || '' }, { k: 'status', label: 'Condition after service', type: 'select', options: EQ_STATES }, { k: 'work', label: 'Work done', type: 'textarea', full: true, req: true }, BILL_FIELD,
+    ...(isOwner() ? [{ k: 'cost', label: 'Cost', type: 'number' }, { k: 'asExpense', label: 'Also record the cost as an expense', type: 'checkbox' }] : [])], { date: today(), status: 'Working', asExpense: true }), {
     submitLabel: 'Save service record',
     submit: v => mutate(async () => {
-      await q(supabase.from('service_logs').insert({ equipment_id: id, serviced_on: v.date, cost: Number(v.cost || 0), technician: v.tech || null, work: v.work }));
+      const log = await q(supabase.from('service_logs').insert({ equipment_id: id, serviced_on: v.date, technician: v.tech || null, work: v.work }).select('id').single());
+      if (v.bill) { const path = await uploadBill(id, v.bill); await q(supabase.from('service_logs').update({ bill_path: path }).eq('id', log.id)); }
+      if (isOwner() && Number(v.cost) > 0) await q(supabase.from('service_costs').upsert({ log_id: log.id, cost: Number(v.cost) }, { onConflict: 'log_id' }));
       const upd = { status: v.status }; if (!e.lastService || v.date >= e.lastService) upd.last_service = v.date; await q(supabase.from('equipment').update(upd).eq('id', id));
       if (isOwner() && v.asExpense && Number(v.cost) > 0) await q(supabase.from('expenses').insert({ spent_on: v.date, category: 'Equipment maintenance', description: `${e.name}: ${v.work}`, vendor: v.tech || null, amount: Number(v.cost) }));
     }, 'Service recorded'),
   });
 }
-function eqHistory(id) { const e = S.equipment[id]; if (!e) return; const logs = e.logs.slice().sort((a, b) => b.date.localeCompare(a.date)); openModal(`${e.name} · service history`, logs.length ? `<div class="tbl-wrap"><table><thead><tr><th>Date</th><th>Work done</th><th>By</th><th class="num">Cost</th></tr></thead><tbody>${logs.map(l => `<tr><td>${esc(fmtDate(l.date))}</td><td>${esc(l.work)}</td><td>${esc(l.tech || '—')}</td><td class="num">${esc(money(l.cost))}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No services logged yet.</div>'); }
+function billForm(eqId, logId) {
+  const e = S.equipment[eqId]; if (!e) return;
+  openModal(`Attach bill · ${e.name}`, fieldsHtml([{ ...BILL_FIELD, req: true, hint: 'PDF or photo, up to 10 MB.' }]), { submitLabel: 'Attach bill', submit: v => mutate(async () => { if (!v.bill) throw new Error('Choose a file first.'); const path = await uploadBill(eqId, v.bill); await q(supabase.from('service_logs').update({ bill_path: path }).eq('id', logId)); }, 'Bill attached') });
+}
+function svcCostForm(eqId, logId) {
+  const e = S.equipment[eqId]; const l = e && e.logs.find(x => x.id === logId); if (!l) return;
+  openModal(`Service cost · ${e.name}`, `<div class="meta">${esc(fmtDate(l.date))} · ${esc(l.work)}</div>` + fieldsHtml([{ k: 'cost', label: 'Cost', type: 'number', req: true }, { k: 'asExpense', label: 'Also record it as an expense', type: 'checkbox' }], { cost: l.cost ?? '', asExpense: l.cost == null }), {
+    submit: v => mutate(async () => { await q(supabase.from('service_costs').upsert({ log_id: logId, cost: Number(v.cost || 0) }, { onConflict: 'log_id' })); if (v.asExpense && Number(v.cost) > 0) await q(supabase.from('expenses').insert({ spent_on: l.date, category: 'Equipment maintenance', description: `${e.name}: ${l.work}`, vendor: l.tech || null, amount: Number(v.cost) })); }, 'Cost saved'),
+  });
+}
+function eqHistoryTable(id) {
+  const e = S.equipment[id]; const logs = e.logs.slice().sort((a, b) => b.date.localeCompare(a.date)); const own = isOwner();
+  if (!logs.length) return '<div class="empty">No services logged yet.</div>';
+  return `<div class="tbl-wrap"><table><thead><tr><th>Date</th><th>Work done</th><th>By</th><th>Bill</th>${own ? '<th class="num">Cost</th>' : ''}</tr></thead><tbody>${logs.map(l => `<tr><td>${esc(fmtDate(l.date))}</td><td>${esc(l.work)}</td><td>${esc(l.tech || '—')}${l.by ? `<div class="meta">Logged by ${esc(personName(l.by))}</div>` : ''}</td>
+    <td>${l.bill ? `<button type="button" class="btn sm" data-act="openBill" data-id="${id}" data-log="${l.id}">View bill</button>` : `<button type="button" class="btn sm" data-act="attachBill" data-id="${id}" data-log="${l.id}">Attach bill</button>`}</td>
+    ${own ? `<td class="num">${l.cost != null ? esc(money(l.cost)) : ''} <button type="button" class="btn sm" data-act="svcCost" data-id="${id}" data-log="${l.id}">${l.cost != null ? 'Edit' : 'Add cost'}</button></td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+}
+function eqHistory(id) { const e = S.equipment[id]; if (!e) return; openModal(`${e.name} · service history`, eqHistoryTable(id)); }
+function eqDetails(id) {
+  const e = S.equipment[id]; if (!e) return; const st = eqState(e), n = nextService(e), own = isOwner();
+  const dl = rows => `<dl class="eq-dl">${rows.filter(r => r[1]).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>`;
+  const body = `<div class="eq-detail-head"><span class="chip ${st.cls}">${esc(st.label)}</span><span class="meta">${esc([e.category, [e.brand, e.model].filter(Boolean).join(' ')].filter(Boolean).join(' · '))}</span></div>`
+    + dl([['Quantity', esc(eqQty(e))], ['Specifications', esc(e.specs || '')], ['Workouts', esc(e.workouts || '')], ['Muscles', esc(e.muscles || '')]])
+    + `<div class="sec">Purchase and service</div>` + dl([['Purchased', e.purchaseDate ? esc(fmtDate(e.purchaseDate)) : 'Not set yet'], ['Warranty until', e.warrantyUntil ? esc(fmtDate(e.warrantyUntil)) : ''], ['Quote / invoice', esc(e.quoteNo || '')], ['Service vendor', esc(e.vendor || '')], ['Service schedule', e.intervalDays ? `Every ${Number(e.intervalDays)} days` : 'None needed'], ['Last service', e.lastService ? esc(fmtDate(e.lastService)) : ''], ['Next service', n ? esc(fmtDate(n)) : ''], ['Notes', esc(e.notes || '')]])
+    + (own ? `<div class="sec">Cost (only you can see this)</div>` + (e.cost ? dl([['Price', `${esc(money(e.cost.unitPrice))}${e.unit === 'kg' ? ' per kg' : ' each'} × ${esc(eqQty(e))}`], ['Before GST', esc(money(eqLine(e)))], [`GST ${e.cost.gstPct}%`, esc(money(eqGst(e)))], ['Total', `<b>${esc(money(eqLine(e) + eqGst(e)))}</b>`], ['Quote date', e.cost.quoteDate ? esc(fmtDate(e.cost.quoteDate)) : ''], ['Service spend so far', esc(money(svcSpend(e)))]]) : '<div class="meta">No price yet. Add it with Edit.</div>') : '')
+    + `<div class="sec">Service history</div>` + eqHistoryTable(id)
+    + `<div class="modal-extra">${e.intervalDays || e.logs.length ? `<button type="button" class="btn sm primary" data-act="logService" data-id="${id}">Log service</button>` : ''}<button type="button" class="btn sm" data-act="editEquipment" data-id="${id}">Edit</button></div>`;
+  openModal(e.name, body);
+}
 function offerForm(id) {
   const o = id ? S.offers.find(x => x.id === id) : { audience: 'both', active: true, kind: 'seasonal', price_rows: [], sort: (S.offers.length + 1) };
   openModal(id ? 'Edit offer' : 'Add offer', fieldsHtml([{ k: 'title', label: 'Offer title', req: true, full: true }, { k: 'kind', label: 'Type', type: 'select', options: Object.entries(OFFER_KINDS) }, { k: 'tag', label: 'Badge (short)', ph: 'e.g. 35% OFF' },
@@ -2156,7 +2247,11 @@ const ACT = {
   withdrawOffer: d => mutate(() => q(supabase.from('member_offers').update({ status: 'withdrawn' }).eq('id', d.id)), 'Offer withdrawn'),
   addStaff: () => staffForm(), editStaff: d => staffForm(d.id), pay: d => payForm(d.id),
   unpay: d => openModal('Undo payment?', '<p>This removes the payslip so you can recalculate and pay again.</p>', { danger: true, submitLabel: 'Undo', submit: () => mutate(() => q(supabase.from('payroll').delete().eq('id', d.id)), 'Payslip removed') }),
-  addEquipment: () => eqForm(), editEquipment: d => eqForm(d.id), logService: d => serviceForm(d.id), eqHistory: d => eqHistory(d.id),
+  addEquipment: () => eqForm(), editEquipment: d => eqForm(d.id), logService: d => serviceForm(d.id), eqHistory: d => eqHistory(d.id), eqDetails: d => eqDetails(d.id),
+  attachBill: d => billForm(d.id, d.log), svcCost: d => svcCostForm(d.id, d.log), eqMuscle: d => { ui.eqMuscle = d.v; render(); },
+  openBill: async d => { const l = S.equipment[d.id]?.logs.find(x => x.id === d.log); if (!l || !l.bill) return; const w = window.open('', '_blank');
+    const { data, error } = await supabase.storage.from('equipment-bills').createSignedUrl(l.bill, 300);
+    if (error || !data) { if (w) w.close(); toast('Could not open the bill. It may have been removed.'); return; } if (w) w.location = data.signedUrl; else location.href = data.signedUrl; },
   setTargets: () => targetsForm(), settings: () => settingsForm(), delete: d => confirmDelete(d.col, d.id),
   addExpense: () => expenseForm(), editExpense: d => expenseForm(d.id),
   delExpense: d => openModal('Delete expense?', '<p>This removes the expense permanently.</p>', { danger: true, submitLabel: 'Delete', submit: () => mutate(() => q(supabase.from('expenses').delete().eq('id', d.id)), 'Expense deleted') }),
@@ -2224,6 +2319,7 @@ document.addEventListener('change', e => {
   const el = e.target; const a = el.dataset && el.dataset.actChange;
   if (hireChange(el)) return;
   if (a === 'viewAs') { ui.as = el.value; render(); return; }
+  if (a === 'eqCat') { ui.eqCat = el.value; render(); return; }
   if (a === 'phSecs' || a === 'phSite' || a === 'phOn') {
     if (!isManager()) return;
     const r = photoCfg();

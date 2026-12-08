@@ -597,7 +597,7 @@ language plpgsql security definer set search_path = public as $$
 declare
   t text; n int; cols text; counts jsonb := '{}'::jsonb;
   tables text[] := array['staff','staff_pay','staff_attendance','staff_targets','payroll','members','workout_plans','payments','attendance','workout_logs',
-                         'member_history','member_offers','targets','equipment','service_logs','expenses','offers','enquiries','site_content','build_settings','build_expenses'];
+                         'member_history','member_offers','targets','equipment','equipment_costs','service_logs','service_costs','expenses','offers','enquiries','site_content','build_settings','build_expenses'];
 begin
   if not public.is_owner() then return json_build_object('ok', false, 'reason', 'not_owner'); end if;
   perform set_config('jfs.restoring', 'on', true);
@@ -624,6 +624,9 @@ begin
     if t = 'payments' then
       update _r set workout_plan_id = null where workout_plan_id is not null and not exists (select 1 from public.workout_plans x where x.id = _r.workout_plan_id);
     end if;
+    if t = 'service_logs' then update _r set logged_by = null where logged_by is not null and not exists (select 1 from public.profiles x where x.id = _r.logged_by); end if;
+    if t = 'service_costs' then delete from _r where not exists (select 1 from public.service_logs x where x.id = _r.log_id); end if;
+    if t = 'equipment_costs' then delete from _r where not exists (select 1 from public.equipment x where x.id = _r.equipment_id); end if;
     if t = 'workout_logs' then
       delete from _r where not exists (select 1 from public.workout_plans x where x.id = _r.plan_id) or not exists (select 1 from public.members x where x.id = _r.member_id);
     end if;
@@ -1455,3 +1458,83 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.member_workouts() from public, anon;
 grant execute on function public.member_workouts() to authenticated;
+
+-- Equipment: richer details for everyone on staff; prices and service costs for the owner only; service bills for managers.
+alter table public.equipment add column if not exists model text;
+alter table public.equipment add column if not exists qty numeric(10,2) not null default 1;
+alter table public.equipment add column if not exists unit text not null default 'pcs';
+alter table public.equipment add column if not exists specs text;
+alter table public.equipment add column if not exists workouts text;
+alter table public.equipment add column if not exists muscles text;
+alter table public.equipment add column if not exists warranty_until date;
+alter table public.equipment add column if not exists quote_no text;
+alter table public.equipment alter column interval_days drop not null;
+
+-- Owner-only purchase price per item (unit price x qty, plus GST).
+create table if not exists public.equipment_costs (
+  equipment_id uuid primary key references public.equipment(id) on delete cascade,
+  unit_price   numeric(12,2) not null default 0,
+  gst_pct      numeric(5,2) not null default 18,
+  quote_date   date,
+  notes        text,
+  updated_at   timestamptz not null default now()
+);
+alter table public.equipment_costs enable row level security;
+drop policy if exists eqcost_owner on public.equipment_costs;
+create policy eqcost_owner on public.equipment_costs for all using (public.is_owner()) with check (public.is_owner());
+
+-- Service costs move out of service_logs so managers never receive them.
+create table if not exists public.service_costs (
+  log_id     uuid primary key references public.service_logs(id) on delete cascade,
+  cost       numeric(12,2) not null default 0,
+  created_at timestamptz not null default now()
+);
+alter table public.service_costs enable row level security;
+drop policy if exists scost_owner on public.service_costs;
+create policy scost_owner on public.service_costs for all using (public.is_owner()) with check (public.is_owner());
+do $$ begin
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'service_logs' and column_name = 'cost') then
+    insert into public.service_costs (log_id, cost) select id, cost from public.service_logs where cost > 0 on conflict do nothing;
+    alter table public.service_logs drop column cost;
+  end if;
+end $$;
+alter table public.service_logs add column if not exists bill_path text;
+alter table public.service_logs add column if not exists logged_by uuid default auth.uid() references public.profiles(id) on delete set null;
+
+-- Only the owner and managers change equipment or log services; trainers read.
+drop policy if exists equipment_insert on public.equipment;
+create policy equipment_insert on public.equipment for insert with check (public.is_manager());
+drop policy if exists equipment_update on public.equipment;
+create policy equipment_update on public.equipment for update using (public.is_manager()) with check (public.is_manager());
+drop policy if exists slogs_insert on public.service_logs;
+create policy slogs_insert on public.service_logs for insert with check (public.is_manager());
+drop policy if exists slogs_update on public.service_logs;
+create policy slogs_update on public.service_logs for update using (public.is_manager()) with check (public.is_manager());
+
+-- Service bills: a private bucket that only the owner and managers can read or add to.
+do $$
+begin
+  if exists (select 1 from information_schema.tables where table_schema = 'storage' and table_name = 'buckets') then
+    insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+    values ('equipment-bills', 'equipment-bills', false, 10485760, array['application/pdf','image/jpeg','image/png','image/webp','image/heic'])
+    on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+    execute 'drop policy if exists eqbills_read on storage.objects';
+    execute $p$create policy eqbills_read on storage.objects for select to authenticated using (bucket_id = 'equipment-bills' and public.is_manager())$p$;
+    execute 'drop policy if exists eqbills_insert on storage.objects';
+    execute $p$create policy eqbills_insert on storage.objects for insert to authenticated with check (bucket_id = 'equipment-bills' and public.is_manager())$p$;
+    execute 'drop policy if exists eqbills_delete on storage.objects';
+    execute $p$create policy eqbills_delete on storage.objects for delete to authenticated using (bucket_id = 'equipment-bills' and public.is_manager())$p$;
+  end if;
+end $$;
+
+do $$
+declare t text;
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    foreach t in array array['equipment_costs','service_costs'] loop
+      if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
+        execute format('alter publication supabase_realtime add table public.%I', t);
+      end if;
+    end loop;
+  end if;
+end $$;
