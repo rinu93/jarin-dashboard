@@ -781,9 +781,9 @@ const reelCfg = () => S.content.logo_reel || DEFAULT_CONTENT.logo_reel;
 const saveContent = (key, value, msg = 'Website updated') => mutate(() => q(supabase.from('site_content').upsert({ key, value })), msg);
 const photoCfg = () => photoReel(S.content);
 function photosPanel() {
-  const r = photoCfg(); const own = isOwner(); const dis = own ? '' : 'disabled';
+  const r = photoCfg(); const own = isManager(); const dis = own ? '' : 'disabled';
   return `<section class="panel"><div class="panel-head"><h2>Gym photos</h2><span class="meta">${r.photos.filter(p => p.enabled !== false).length} of ${r.photos.length} on</span></div>
-    <p class="meta" style="margin:0">Studio photos fill the background and change on their own. On the website each page rotates only its own photos, shown under each picture.${own ? '' : ' Only the owner can change these.'}</p>
+    <p class="meta" style="margin:0">Studio photos fill the background and change on their own. On the website each page rotates only its own photos, shown under each picture.${own ? '' : ' Only the owner or a manager can change these.'}</p>
     <div class="ph-ctl"><label class="lbl" for="phSecs">Change photo every</label><select id="phSecs" class="field-inline" data-act-change="phSecs" ${dis}>${[5, 6, 8, 10, 15, 20, 30, 60].map(n => `<option value="${n}" ${n === r.seconds ? 'selected' : ''}>${n} seconds</option>`).join('')}</select>
       <div class="ph-sites">${Object.entries(PHOTO_SITES).map(([k, l]) => `<label class="switch"><input type="checkbox" data-act-change="phSite" data-site="${k}" ${r.sites[k] !== false ? 'checked' : ''} ${dis}><span>${esc(l)}</span></label>`).join('')}</div></div>
     <div class="ph-grid">${r.photos.map((p, i) => `<figure class="ph ${p.enabled === false ? 'off' : ''}"><img src="/photos/${esc(p.id)}-sm.webp" alt="${esc(GYM_PHOTOS[p.id])}" loading="lazy"><figcaption><b>${esc(GYM_PHOTOS[p.id])}</b><span class="meta">${(k => k ? `Website: ${esc(PAGE_NAMES[k])} page` : 'Member portal and dashboard')(Object.keys(PAGE_PHOTOS).find(k => PAGE_PHOTOS[k].includes(p.id)))}</span>
@@ -792,18 +792,17 @@ function photosPanel() {
     <p class="meta" style="margin:0">These are AI concept images of the facilities. Real photos of the studio can replace them later.</p></section>`;
 }
 function logoPanel() {
-  const rc = reelCfg(); const vids = rc.videos || [];
-  return `<section class="panel"><h2>Logo animations</h2><p class="meta" style="margin:0 0 10px">An intro plays every time each page opens, then fades through frosted glass into the page.${isOwner() ? '' : ' Only the owner can change the intros.'}</p>
-      <div class="intro-list">${Object.entries(INTRO_SCREENS).map(([k, l]) => { const c = introFor(rc, k); const dis = isOwner() ? '' : 'disabled'; return `<div class="intro-row ${c.on ? '' : 'off'}">
-        <label class="switch"><input type="checkbox" data-act-change="introOn" data-screen="${k}" ${c.on ? 'checked' : ''} ${dis} aria-label="Play an intro on the ${esc(l)}"><span>${esc(l)}</span></label>
-        <select class="field-inline" data-act-change="introClip" data-screen="${k}" aria-label="${esc(l)} animation" ${c.on ? '' : 'disabled'} ${dis}><option value="all" ${c.clip === 'all' ? 'selected' : ''}>All, in reel order</option>${vids.map(v => `<option value="${esc(v.id)}" ${c.clip === v.id ? 'selected' : ''}>${esc(v.name || LOGO_VIDEOS[v.id])}</option>`).join('')}</select>
-        <select class="field-inline" data-act-change="introSecs" data-screen="${k}" aria-label="${esc(l)} intro length" ${c.on ? '' : 'disabled'} ${dis}>${[3, 5, 8, 10, 15, 20, 30].map(n => `<option value="${n}" ${n === c.seconds ? 'selected' : ''}>${n} seconds</option>`).join('')}</select></div>`; }).join('')}</div>
-      <label class="lbl" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" data-act-change="reelDash" ${rc.dashboard !== false ? 'checked' : ''}> Keep the logo animating on the Employee sign-in card</label>
-      <p class="meta" style="margin:10px 0 0">The reel below sets which animations “All” plays, and in what order.</p>
-      <div class="reel-list">${vids.map((v, i) => `<div class="reel-item ${v.enabled === false ? 'off' : ''}"><button class="reel-thumb" data-act="reelPreview" data-id="${esc(v.id)}" aria-label="Play ${esc(v.name)}"><img src="/media/${esc(v.id)}.jpg" alt="" loading="lazy"></button>
-        <div><b>${esc(v.name || LOGO_VIDEOS[v.id] || v.id)}</b><div class="row-actions"><label class="switch"><input type="checkbox" data-act-change="reelVid" data-id="${esc(v.id)}" ${v.enabled !== false ? 'checked' : ''}><span>${v.enabled !== false ? 'On' : 'Off'}</span></label>
-        <button class="btn sm" data-act="reelMove" data-id="${esc(v.id)}" data-v="-1" ${i === 0 ? 'disabled' : ''} aria-label="Play ${esc(v.name)} earlier">↑</button><button class="btn sm" data-act="reelMove" data-id="${esc(v.id)}" data-v="1" ${i === vids.length - 1 ? 'disabled' : ''} aria-label="Play ${esc(v.name)} later">↓</button></div></div></div>`).join('')}</div></section>`;
+  // The logo intro is drawn live (Doors Open, Iron Lock, Copper Sweep, Rep Pulse), so there are no clips to pick: only where it plays and for how long.
+  const rc = reelCfg(); const dis = isManager() ? '' : 'disabled';
+  setTimeout(() => { const el = document.getElementById('logoPrev'); if (el) playLogo(el, 'intro'); }, 0);
+  return `<section class="panel"><div class="panel-head"><h2>Logo intro</h2><button class="btn sm" data-act="logoReplay">Replay</button></div>
+    <p class="meta" style="margin:0 0 10px">Plays once when each page first opens in a browser tab: the two halves of the mark lock together, a band of copper light crosses it and it pulses once, then the page fades in through frosted glass.</p>
+    <div class="logo-prev" id="logoPrev" aria-label="Logo intro preview"></div>
+    <div class="intro-list">${Object.entries(INTRO_SCREENS).map(([k, l]) => { const c = introFor(rc, k); return `<div class="intro-row ${c.on ? '' : 'off'}">
+      <label class="switch"><input type="checkbox" data-act-change="introOn" data-screen="${k}" ${c.on ? 'checked' : ''} ${dis} aria-label="Play the intro on the ${esc(l)}"><span>${esc(l)}</span></label>
+      <select class="field-inline" data-act-change="introSecs" data-screen="${k}" aria-label="${esc(l)} intro length" ${c.on ? '' : 'disabled'} ${dis}>${[3, 4, 5, 6, 8, 10].map(n => `<option value="${n}" ${n === c.seconds ? 'selected' : ''}>${n} seconds</option>`).join('')}</select></div>`; }).join('')}</div></section>`;
 }
+
 
 /* ======================================================================
    BUILDING LOAN TRACKER (owner only)
@@ -2049,7 +2048,8 @@ const ACT = {
   enqChat: d => { const e = S.enquiries.find(x => x.id === d.id); if (e) openModal(`Chat with ${e.name}`, `<div class="meta">${esc(new Date(e.created_at).toLocaleString())} · ${esc(e.phone)}</div><div class="transcript">${esc(e.transcript || '')}</div>`); },
   backupDownload: () => backupDownload(), restoreRun: () => restoreRun(), restoreCancel: () => { ui.restore = null; render(); },
   reelMove: d => { const rc = { ...reelCfg(), videos: reelCfg().videos.slice() }; const i = rc.videos.findIndex(v => v.id === d.id); const j = i + Number(d.v); if (i < 0 || j < 0 || j >= rc.videos.length) return; [rc.videos[i], rc.videos[j]] = [rc.videos[j], rc.videos[i]]; return saveContent('logo_reel', rc, 'Order updated'); },
-  phMove: d => { if (!isOwner()) return; const r = photoCfg(); const ps = r.photos.slice(); const i = ps.findIndex(p => p.id === d.id); const j = i + Number(d.v); if (i < 0 || j < 0 || j >= ps.length) return; [ps[i], ps[j]] = [ps[j], ps[i]]; return saveContent('photo_reel', { ...r, photos: ps }, 'Photo order updated'); },
+  logoReplay: () => { const el = document.getElementById('logoPrev'); if (el) playLogo(el, 'intro'); },
+  phMove: d => { if (!isManager()) return; const r = photoCfg(); const ps = r.photos.slice(); const i = ps.findIndex(p => p.id === d.id); const j = i + Number(d.v); if (i < 0 || j < 0 || j >= ps.length) return; [ps[i], ps[j]] = [ps[j], ps[i]]; return saveContent('photo_reel', { ...r, photos: ps }, 'Photo order updated'); },
   reelPreview: d => openModal(LOGO_VIDEOS[d.id] || 'Logo animation', `<video class="reel-preview" src="/media/${esc(d.id)}.mp4" poster="/media/${esc(d.id)}.jpg" autoplay muted playsinline controls></video>`),
   cEdit: d => contentForm(d.k),
   cReset: d => openModal('Reset to the fee guide?', `<p>This replaces the current <b>${esc(d.k)}</b> on the website with the values from the JARIN fee guide.</p>`, { submitLabel: 'Reset', submit: () => saveContent(d.k, DEFAULT_CONTENT[d.k], 'Reset to the fee guide') }),
@@ -2079,7 +2079,7 @@ document.addEventListener('change', e => {
   if (hireChange(el)) return;
   if (a === 'viewAs') { ui.as = el.value; render(); return; }
   if (a === 'phSecs' || a === 'phSite' || a === 'phOn') {
-    if (!isOwner()) return;
+    if (!isManager()) return;
     const r = photoCfg();
     if (a === 'phSecs') r.seconds = Number(el.value);
     else if (a === 'phSite') r.sites = { ...r.sites, [el.dataset.site]: el.checked };
@@ -2088,7 +2088,7 @@ document.addEventListener('change', e => {
   }
   if (a === 'reelDash') { saveContent('logo_reel', { ...reelCfg(), dashboard: el.checked }, 'Logo animations updated'); return; }
   if (a === 'introOn' || a === 'introClip' || a === 'introSecs') {
-    if (!isOwner()) return;
+    if (!isManager()) return;
     const rc = reelCfg(); const k = el.dataset.screen; const name = INTRO_SCREENS[k];
     const screens = Object.fromEntries(Object.keys(INTRO_SCREENS).map(s => [s, introFor(rc, s)]));
     const c = screens[k];

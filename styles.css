@@ -658,3 +658,8 @@ a{color:#D9A273}
 .auth-reel.jm-host{width:auto;aspect-ratio:auto;margin:-4px auto 2px;-webkit-mask-image:none;mask-image:none}
 .auth-reel.jm-host .jm svg{width:118px}
 .auth-reel.jm-host .jm-word b{font-size:40px}
+/* Photos & logo page */
+.switch input:disabled+span,.switch input:disabled{opacity:.45;cursor:not-allowed}
+.logo-prev{display:grid;place-items:center;min-height:230px;margin:0 0 14px;border-radius:18px;background:radial-gradient(ellipse at 50% 45%,#2c1c14 0%,#17110d 55%,#0d0a08 100%);border:1px solid rgba(255,238,224,.08);overflow:hidden}
+.logo-prev .jm svg{width:120px}
+.logo-prev .jm-word b{font-size:40px}
