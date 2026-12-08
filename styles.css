@@ -663,3 +663,26 @@ a{color:#D9A273}
 .logo-prev{display:grid;place-items:center;min-height:230px;margin:0 0 14px;border-radius:18px;background:radial-gradient(ellipse at 50% 45%,#2c1c14 0%,#17110d 55%,#0d0a08 100%);border:1px solid rgba(255,238,224,.08);overflow:hidden}
 .logo-prev .jm svg{width:120px}
 .logo-prev .jm-word b{font-size:40px}
+
+/* ---------- Workout plan builder ---------- */
+.modal:has(#wkDays){width:min(1020px,96vw)}
+#wkDays{display:flex;flex-direction:column;gap:12px}
+.wk-day{border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.wk-day legend{padding:0 6px;font-weight:700;color:var(--accent)}
+.wk-day input{width:100%;min-width:0}
+.wk-day-head{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:8px}
+.wk-exs{display:flex;flex-direction:column;gap:6px}
+.wk-ex{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1.3fr) 58px 92px 70px auto;gap:6px;align-items:center}
+.wk-ex .wk-how{grid-column:1/6;grid-row:2}
+.wk-ex .btn{grid-column:6;grid-row:1/3}
+.wk-ex+.wk-ex{padding-top:6px;border-top:1px dashed var(--line)}
+.wk-day>.btn,.modal #wkDays+.btn{align-self:flex-start}
+@media (max-width:700px){
+  .wk-day-head{grid-template-columns:1fr}
+  .wk-ex{grid-template-columns:1fr 1fr 1fr}
+  .wk-ex input:nth-child(1),.wk-ex input:nth-child(2),.wk-ex .wk-how{grid-column:1/-1;grid-row:auto}
+  .wk-ex .btn{grid-column:auto;grid-row:auto;justify-self:start}
+}
+.wk-day input{border:1px solid var(--line);background:var(--bg);padding:8px 10px;font:inherit;font-size:14px;color:var(--fg);border-radius:10px}
+.wk-day input::placeholder{color:var(--muted)}
+.wk-day input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}

@@ -66,6 +66,8 @@ export function introFor(rc, key) {
   c.seconds = Math.min(60, Math.max(2, Number(c.seconds) || d.seconds));
   return c;
 }
+// Workout plan levels and their usual prices (a trainer can change the price on each plan).
+export const WORKOUT_LEVELS = { beginner: { label: 'Beginner', price: 499 }, intermediate: { label: 'Intermediate', price: 1499 }, intense: { label: 'High intensity', price: 5999 } };
 export const OFFER_KINDS = { seasonal: 'Seasonal', student: 'Students', special: 'Special packages', referral: 'Referral rewards' };
 export const WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 

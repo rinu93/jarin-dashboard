@@ -1364,3 +1364,84 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.busy_hours() from public;
 grant execute on function public.busy_hours() to anon, authenticated;
+-- ============ Workout plans ============
+-- Trainers write plans (draft -> sent for approval); Owner or Manager publishes them.
+-- Members see published plans in the Member portal. Day 1 of every plan is a free preview;
+-- the rest unlocks when the gym records a payment for that plan (type 'workout_plan').
+-- Beginner plans are free for members on an active Annual plan.
+create table if not exists public.workout_plans (
+  id            uuid primary key default gen_random_uuid(),
+  title         text not null,
+  level         text not null check (level in ('beginner','intermediate','intense')),
+  price         numeric not null default 0 check (price >= 0),
+  summary       text,
+  weeks         int,
+  days_per_week int,
+  days          jsonb not null default '[]'::jsonb,   -- [{t: title, f: focus, x: [{n, m, s, r, rest, h}], c: note}]
+  status        text not null default 'draft' check (status in ('draft','pending','published','archived')),
+  author_id     uuid references public.profiles(id) on delete set null default auth.uid(),
+  author_name   text,
+  approved_by   uuid references public.profiles(id) on delete set null,
+  sort          int not null default 0,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+alter table public.workout_plans enable row level security;
+drop policy if exists wplans_read on public.workout_plans;
+create policy wplans_read on public.workout_plans for select using (is_staff());
+drop policy if exists wplans_insert on public.workout_plans;
+create policy wplans_insert on public.workout_plans for insert with check (is_staff() and (is_manager() or status in ('draft','pending')));
+drop policy if exists wplans_update on public.workout_plans;
+create policy wplans_update on public.workout_plans for update
+  using (is_manager() or (author_id = auth.uid() and status in ('draft','pending')))
+  with check (is_manager() or (author_id = auth.uid() and status in ('draft','pending')));
+drop policy if exists wplans_delete on public.workout_plans;
+create policy wplans_delete on public.workout_plans for delete using (is_manager() or (author_id = auth.uid() and status in ('draft','pending')));
+
+create table if not exists public.workout_logs (
+  id         uuid primary key default gen_random_uuid(),
+  member_id  uuid not null references public.members(id) on delete cascade,
+  plan_id    uuid not null references public.workout_plans(id) on delete cascade,
+  day_no     int not null,
+  done_on    date not null default current_date,
+  items      int[] not null default '{}',
+  total      int not null default 0,
+  updated_at timestamptz not null default now(),
+  unique (member_id, plan_id, day_no, done_on)
+);
+alter table public.workout_logs enable row level security;
+drop policy if exists wlogs_read on public.workout_logs;
+create policy wlogs_read on public.workout_logs for select using (is_staff() or member_id = my_member_id());
+drop policy if exists wlogs_write on public.workout_logs;
+create policy wlogs_write on public.workout_logs for insert with check (member_id = my_member_id());
+drop policy if exists wlogs_update on public.workout_logs;
+create policy wlogs_update on public.workout_logs for update using (member_id = my_member_id()) with check (member_id = my_member_id());
+drop policy if exists wlogs_delete on public.workout_logs;
+create policy wlogs_delete on public.workout_logs for delete using (member_id = my_member_id());
+
+-- Plan purchases are ordinary payments, kept under the member.
+alter table public.payments add column if not exists workout_plan_id uuid references public.workout_plans(id) on delete set null;
+alter table public.payments drop constraint if exists payments_type_check;
+alter table public.payments add constraint payments_type_check check (type in ('registration','new','renewal','workout_plan'));
+
+-- What the signed-in member may see. Locked plans return only Day 1 plus the names of the other days.
+create or replace function public.member_workouts() returns jsonb
+language sql stable security definer set search_path = public as $$
+  with me as (select m.id, m.plan, m.expiry_date from members m where m.id = my_member_id()),
+  p as (
+    select w.*,
+      exists (select 1 from payments x, me where x.member_id = me.id and x.workout_plan_id = w.id) as bought,
+      (w.level = 'beginner' and exists (select 1 from me where me.plan = 'Annual' and me.expiry_date >= current_date)) as annual
+    from workout_plans w where w.status = 'published' and exists (select 1 from me)
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', id, 'title', title, 'level', level, 'price', price, 'summary', summary, 'weeks', weeks,
+    'days_per_week', days_per_week, 'author', author_name,
+    'unlocked', bought or annual or price = 0, 'reason', case when bought then 'bought' when annual then 'annual' when price = 0 then 'free' else null end,
+    'total_days', jsonb_array_length(days),
+    'day_titles', (select coalesce(jsonb_agg(d->>'t' order by i), '[]'::jsonb) from jsonb_array_elements(days) with ordinality as e(d, i)),
+    'days', case when bought or annual or price = 0 then days else coalesce((select jsonb_agg(d) from (select days->0 as d) z where d is not null), '[]'::jsonb) end
+  ) order by case level when 'beginner' then 1 when 'intermediate' then 2 else 3 end, sort, title), '[]'::jsonb) from p;
+$$;
+revoke all on function public.member_workouts() from public, anon;
+grant execute on function public.member_workouts() to authenticated;

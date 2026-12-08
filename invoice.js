@@ -9,7 +9,7 @@ export const GYM = {
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const rs = n => '₹' + Number(n || 0).toLocaleString('en-IN');
 const d8 = d => d ? new Date(String(d).slice(0, 10) + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
-const label = p => p.type === 'registration' ? 'One-time registration fee' : `${p.type === 'new' ? 'Membership' : 'Renewal'}${p.plan ? ` · ${p.plan} plan` : ''}`;
+const label = p => p.type === 'registration' ? 'One-time registration fee' : p.type === 'workout_plan' ? `Workout plan · ${p.plan || ''}` : `${p.type === 'new' ? 'Membership' : 'Renewal'}${p.plan ? ` · ${p.plan} plan` : ''}`;
 
 // member: { code, name, phone, email, plan, joinDate, expiryDate }   pays: payment rows sharing one invoice_no
 export function invoiceData(member, pays, extra = {}) {

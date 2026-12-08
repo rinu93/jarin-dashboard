@@ -3,7 +3,7 @@ import { playLogo } from './logomotion.js';
 import { WEBSITE_URL } from './config.js';
 import { logoUrl, BRAND, LOCKUP, TAGLINE, MARK } from './brand.js';
 import { supabase, configured } from './supabase.js';
-import { DEFAULT_CONTENT, contentFromRows, OFFER_KINDS, LOGO_VIDEOS, WEEK, INTRO_SCREENS, introFor, GYM_PHOTOS, PHOTO_SITES, photoReel, PAGE_PHOTOS, PAGE_NAMES } from './content.js';
+import { DEFAULT_CONTENT, contentFromRows, WORKOUT_LEVELS, OFFER_KINDS, LOGO_VIDEOS, WEEK, INTRO_SCREENS, introFor, GYM_PHOTOS, PHOTO_SITES, photoReel, PAGE_PHOTOS, PAGE_NAMES } from './content.js';
 import { mountReel } from './reel.js';
 import { showLoader } from './loader.js';
 import { createBackdrop } from './photos.js';
@@ -205,7 +205,7 @@ async function q(promise) { const { data, error } = await promise; if (error) th
 
 async function loadAll() {
   const since = addDays(today(), -400);
-  const [mem, pay, att, eq, logs, tg, st, staff, spay, satt, stg, prl, offers, moff, enq, exp, req, inv, prof, content, recStatus, recLog] = await Promise.all([
+  const [mem, pay, att, eq, logs, tg, st, staff, spay, satt, stg, prl, offers, moff, enq, exp, req, inv, prof, content, recStatus, recLog, wplans, wlogs] = await Promise.all([
     q(supabase.from('members').select('*')),
     q(supabase.from('payments').select('*')),
     q(supabase.from('attendance').select('id,member_id,visit_date,visit_time').gte('visit_date', since).limit(100000)),
@@ -228,10 +228,12 @@ async function loadAll() {
     q(supabase.from('site_content').select('key,value')).catch(() => []),
     q(supabase.rpc('recovery_status')).catch(() => null),
     isOwner() ? q(supabase.from('recovery_log').select('*').order('at', { ascending: false }).limit(30)).catch(() => []) : [],
+    q(supabase.from('workout_plans').select('*').order('sort').order('created_at')).catch(() => []),
+    q(supabase.from('workout_logs').select('member_id,plan_id,day_no,done_on,items,total').gte('done_on', since).limit(100000)).catch(() => []),
   ]);
   const M = {};
   for (const m of mem) M[m.id] = { code: m.member_code || '', name: m.name, phone: m.phone, email: m.email, heightCm: m.height_cm, weightKg: m.weight_kg, goal: m.goal, source: m.source, referredBy: m.referred_by, offer: m.offer, plan: m.plan, fee: Number(m.fee), joinDate: m.join_date, expiryDate: m.expiry_date, trainerId: m.trainer_id, broughtBy: m.brought_by, frozen: m.frozen, notes: m.notes, createdAt: m.created_at, payments: [] };
-  for (const p of pay) if (M[p.member_id]) M[p.member_id].payments.push({ id: p.id, date: p.paid_on, amount: Number(p.amount), type: p.type, plan: p.plan, offer: p.offer, mode: p.mode, by: p.created_by, inv: p.invoice_no, at: p.created_at });
+  for (const p of pay) if (M[p.member_id]) M[p.member_id].payments.push({ id: p.id, date: p.paid_on, amount: Number(p.amount), type: p.type, plan: p.plan, offer: p.offer, mode: p.mode, by: p.created_by, inv: p.invoice_no, at: p.created_at, planId: p.workout_plan_id });
   const A = {};
   for (const a of att) (A[a.visit_date] ||= { checkins: [] }).checkins.push({ rowId: a.id, id: a.member_id, name: M[a.member_id]?.name || 'Former member', time: String(a.visit_time).slice(0, 5) });
   const E = {};
@@ -240,7 +242,7 @@ async function loadAll() {
   const T = {}; for (const t of tg) T[t.month] = { revenue: t.revenue, newMembers: t.new_members, renewals: t.renewals, checkins: t.checkins };
   const SF = {}; for (const s of staff) SF[s.id] = { code: s.employee_code || '', name: s.name, title: s.role, phone: s.phone, email: s.email, joinDate: s.join_date, shift: s.shift, weeklyOff: s.weekly_off, active: s.active, notes: s.notes, profileId: s.profile_id };
   const P = {}; for (const p of spay) P[p.staff_id] = Number(p.monthly_salary);
-  Object.assign(S, { members: M, attendance: A, equipment: E, targets: T, staff: SF, pay: P, staffAtt: satt, staffTargets: stg, payroll: prl, offers, memberOffers: moff, enquiries: enq, expenses: exp, requests: req, invitations: inv, profiles: prof, content: contentFromRows(content), recovery: recStatus || { set: false }, recoveryLog: recLog || [] });
+  Object.assign(S, { members: M, attendance: A, equipment: E, targets: T, staff: SF, pay: P, staffAtt: satt, staffTargets: stg, payroll: prl, offers, memberOffers: moff, enquiries: enq, expenses: exp, requests: req, invitations: inv, profiles: prof, content: contentFromRows(content), recovery: recStatus || { set: false }, recoveryLog: recLog || [], wplans: wplans || [], wlogs: wlogs || [] });
   backdrop.setConfig(S.content);
   if (isOwner()) { try { const [bs, be] = await Promise.all([q(supabase.from('build_settings').select('key,value')), q(supabase.from('build_expenses').select('*').order('sort').order('created_at'))]); S.build = { settings: Object.fromEntries((bs || []).map(r => [r.key, r.value])), expenses: be || [] }; } catch (e) { S.build = S.build || { settings: {}, expenses: [] }; } }
   if (st) S.settings = { gymName: st.gym_name, currency: st.currency, memberPrefix: st.member_prefix, employeePrefix: st.employee_prefix, ownerPrefix: st.owner_prefix || 'JFS-O', registrationFee: Number(st.registration_fee), paidLeaves: Number(st.paid_leaves_per_month), offerWindow: Number(st.renewal_offer_window_days), reminder: st.reminder };
@@ -504,7 +506,8 @@ function vClients() {
     ${rows.map(m => { const msg = m.st.key === 'expired' ? `Hi ${m.name.split(' ')[0]}, we miss you at ${S.settings.gymName}! Come back this week. Shall I renew your membership?` : reminderText(m); const wa = waLink(m.phone, msg);
       return `<tr><td><a class="mid who" href="#member-${m.id}">${esc(m.code)}</a></td><td><a class="who" href="#member-${m.id}">${esc(m.name)}</a><div class="meta">${esc(m.phone || '')}</div>${offersFor(m.id).length ? offerPills(m.id) : ''}</td><td>${esc(m.rel)}</td><td>${esc(m.plan)}</td><td>${esc(fmtDate(m.expiryDate))}</td><td><span class="chip ${m.st.cls}">${esc(m.st.label)}</span></td><td>${m.lv ? esc(fmtShort(m.lv)) : '—'}</td>
       <td><div class="row-actions">${canOffer() && inOfferWindow(m) ? `<button class="btn sm" data-act="addMemberOffer" data-id="${m.id}">Add offer</button>` : ''}${wa ? `<a class="btn sm" href="${wa}" target="_blank" rel="noopener">Follow up</a>` : ''}<button class="btn sm primary" data-act="renew" data-id="${m.id}">Renew</button></div></td></tr>`; }).join('')}
-    </tbody></table>${rows.length ? '' : `<div class="empty">${all.length ? 'Nobody in this group.' : 'No clients linked yet. Members you register are linked to you automatically; members are also linked when you are set as their trainer.'}</div>`}</div></section>`;
+    </tbody></table>${rows.length ? '' : `<div class="empty">${all.length ? 'Nobody in this group.' : 'No clients linked yet. Members you register are linked to you automatically; members are also linked when you are set as their trainer.'}</div>`}</div></section>`
+    + (c.self ? wkPanel() : '');
 }
 
 /* ======================================================================
@@ -570,7 +573,7 @@ function vMember() {
       ${kpi('Visits', visits.filter(d => mKey(d) === curMonth()).length, `this month · ${visits.length} in the last year${visits.length ? ' · last ' + esc(fmtShort(visits[visits.length - 1])) : ''}`)}
       ${kpi('Weight', m.weightKg ? esc(m.weightKg) + '<span style="font-size:18px"> kg</span>' : '—', wDelta !== null ? (wDelta > 0 ? '+' : '') + wDelta + ' kg since first record' : 'record weight to track progress')}
       ${kpi('BMI', b ? b.v : '—', b ? `<span class="chip ${b.cls}">${b.label}</span>` : 'needs height and weight')}
-      ${kpi('Total paid', esc(moneyK(paid)), `${m.payments.length} payments`)}
+      ${kpi('Total paid', esc(moneyK(paid)), `${m.payments.length} payments${wkBought(id).length ? ` · ${esc(moneyK(wkBought(id).reduce((s, p) => s + p.amount, 0)))} on workout plans` : ''}`)}
     </div>
     <div class="grid2">
       <section class="panel"><div class="panel-head"><h2>Member details</h2><button class="btn sm" data-act="editMember" data-id="${id}">Edit</button></div>
@@ -581,8 +584,9 @@ function vMember() {
     </div>
     <div class="grid2">
       <section class="panel"><div class="panel-head"><h2>Weight progress</h2><span class="meta">${wpts.length} record${wpts.length === 1 ? '' : 's'}</span></div>${wpts.length > 1 ? lineChart(wpts) : `<div class="empty">${wpts.length ? 'One weight recorded so far. Update it in Edit at each check-up to see progress.' : 'No weight recorded yet.'}</div>`}</section>
-      <section class="panel"><h2>Payments</h2>${m.payments.length ? `<div class="tbl-wrap"><table><thead><tr><th>Date</th><th>Type</th><th>Offer</th><th class="num">Amount</th><th>Invoice</th></tr></thead><tbody>${m.payments.slice().sort((a, x) => x.date.localeCompare(a.date) || String(x.inv || '').localeCompare(String(a.inv || ''))).map(p => `<tr><td>${esc(fmtDate(p.date))}<div class="meta">${esc(p.mode || '')}</div></td><td>${p.type === 'registration' ? 'Registration fee' : p.type === 'new' ? 'Joining · ' + esc(p.plan || '') : 'Renewal · ' + esc(p.plan || '')}</td><td>${esc(p.offer || '—')}</td><td class="num">${esc(money(p.amount))}</td><td>${p.inv ? `<button class="btn sm" data-act="invoice" data-id="${m.id}" data-inv="${esc(p.inv)}">${esc(p.inv)}</button>` : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No payments recorded.</div>'}</section>
+      <section class="panel"><h2>Payments</h2>${m.payments.length ? `<div class="tbl-wrap"><table><thead><tr><th>Date</th><th>Type</th><th>Offer</th><th class="num">Amount</th><th>Invoice</th></tr></thead><tbody>${m.payments.slice().sort((a, x) => x.date.localeCompare(a.date) || String(x.inv || '').localeCompare(String(a.inv || ''))).map(p => `<tr><td>${esc(fmtDate(p.date))}<div class="meta">${esc(p.mode || '')}</div></td><td>${payLabel(p)}</td><td>${esc(p.offer || '—')}</td><td class="num">${esc(money(p.amount))}</td><td>${p.inv ? `<button class="btn sm" data-act="invoice" data-id="${m.id}" data-inv="${esc(p.inv)}">${esc(p.inv)}</button>` : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No payments recorded.</div>'}</section>
     </div>
+    ${wkMemberPanel({ ...m, id })}
     <section class="panel"><div class="panel-head"><h2>Change history</h2><span class="meta">every edit, with who made it</span></div>
       ${hist === null ? '<div class="empty">Loading history…</div>' : hist.length ? `<div class="timeline">${hist.map(h => { const ch = Object.entries(h.changes || {}); const when = new Date(h.changed_at);
         return `<div class="tl ${h.event}"><i></i><div><div><b>${h.event === 'created' ? 'Registered' : 'Updated'}</b> <span class="meta">· ${esc(when.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }))} ${esc(when.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }))} · by ${esc(h.changed_by_name || 'system')}</span></div>${h.event === 'created' ? `<div class="meta">${ch.length} details recorded at registration</div>` : `<ul>${ch.map(([k, [o, n]]) => `<li><b>${esc(FIELD_LABELS[k] || k)}</b>: <span class="old">${esc(fmtField(k, o))}</span> → ${esc(fmtField(k, n))}</li>`).join('')}</ul>`}</div></div>`; }).join('')}</div>` : '<div class="empty">No changes recorded yet.</div>'}</section>
@@ -663,7 +667,7 @@ function vApprovals() {
 
 function vFinance() {
   const m = ui.finMonth || curMonth(); const f = financeMonth(m);
-  const ps = payments(m); const byType = { registration: 0, new: 0, renewal: 0 }; for (const p of ps) byType[p.type] = (byType[p.type] || 0) + Number(p.amount || 0);
+  const ps = payments(m); const byType = { registration: 0, new: 0, renewal: 0, workout_plan: 0 }; for (const p of ps) byType[p.type] = (byType[p.type] || 0) + Number(p.amount || 0);
   const cats = {}; for (const e of f.exp) cats[e.category] = (cats[e.category] || 0) + Number(e.amount || 0); if (f.sal) cats['Salaries (payroll)'] = f.sal;
   const catRows = Object.entries(cats).sort((a, b) => b[1] - a[1]);
   const hist = []; for (let i = 5; i >= 0; i--) { const k = shiftMonth(m, -i); const fm = financeMonth(k); hist.push({ k, tick: fmtMonthS(k), a: fm.income, b: fm.out, net: fm.net, hl: i === 0 }); }
@@ -680,7 +684,7 @@ function vFinance() {
         <div class="meta">${hist.map(h => `${esc(h.tick)}: <b class="${h.net >= 0 ? 'pos' : 'negv'}">${esc(moneyK(h.net))}</b>`).join(' · ')}</div></section>
     </div>
     <div class="grid2">
-      <section class="panel"><h2>Income breakdown</h2><div class="breakdown">${[['Registration fees', byType.registration], ['New memberships', byType.new], ['Renewals', byType.renewal]].map(([k, v]) => `<div class="srcbar"><span>${k}</span><div class="progress"><i style="width:${f.income ? Math.round(v / f.income * 100) : 0}%;background:var(--good)"></i></div><b style="text-align:right">${esc(moneyK(v))}</b></div>`).join('')}</div><div class="meta">${ps.length} payments recorded this month.</div></section>
+      <section class="panel"><h2>Income breakdown</h2><div class="breakdown">${[['Registration fees', byType.registration], ['New memberships', byType.new], ['Renewals', byType.renewal], ['Workout plans', byType.workout_plan]].map(([k, v]) => `<div class="srcbar"><span>${k}</span><div class="progress"><i style="width:${f.income ? Math.round(v / f.income * 100) : 0}%;background:var(--good)"></i></div><b style="text-align:right">${esc(moneyK(v))}</b></div>`).join('')}</div><div class="meta">${ps.length} payments recorded this month.</div></section>
       <section class="panel"><h2>Expense breakdown</h2>${catRows.length ? `<div class="breakdown">${catRows.map(([k, v]) => `<div class="srcbar"><span>${esc(k)}</span><div class="progress"><i style="width:${Math.round(v / f.out * 100)}%;background:var(--accent-2)"></i></div><b style="text-align:right">${esc(moneyK(v))}</b></div>`).join('')}</div>` : '<div class="empty">No expenses this month yet.</div>'}</section>
     </div>
     <section class="panel"><div class="panel-head"><h2>Expenses · ${esc(fmtMonth(m))}</h2><span class="meta">${f.exp.length} entries · ${esc(money(f.expTotal))}</span></div>
@@ -1806,7 +1810,9 @@ function updateBmi() { const el = document.getElementById('bmiCalc'); if (!el) r
 function renewForm(id) {
   const m = S.members[id]; if (!m) return; const start = m.expiryDate && diffDays(m.expiryDate, today()) >= 0 ? addDays(m.expiryDate, 1) : today();
   const offs = offersFor(id); const first = !m.expiryDate && !m.payments.length;
-  openModal(first ? `Start membership · ${m.name}` : `Renew ${m.name}`, (first ? `<div class="meta">${esc(m.name)} signed up online (${esc(m.code)}) and has no plan yet.</div>` : `<div class="meta">Current expiry: ${esc(fmtDate(m.expiryDate))}</div>`) + fieldsHtml([
+  const wk = wkSinceRenewal(m);
+  const reward = !first && wk.amount > 0 ? `<div class="banner">${esc(m.name.split(' ')[0])} bought ${wk.n} workout plan${wk.n === 1 ? '' : 's'} (${esc(money(wk.amount))}) since the last renewal. Reward idea: ${esc(money(Math.round(wk.amount * 0.1 / 50) * 50 || 50))} off this renewal (about 10%). Enter it under "Other offer applied".</div>` : '';
+  openModal(first ? `Start membership · ${m.name}` : `Renew ${m.name}`, (first ? `<div class="meta">${esc(m.name)} signed up online (${esc(m.code)}) and has no plan yet.</div>` : `<div class="meta">Current expiry: ${esc(fmtDate(m.expiryDate))}</div>`) + reward + fieldsHtml([
     ...(first ? [{ k: 'chargeReg', label: 'Charge the one-time registration fee', type: 'checkbox' }, { k: 'regFee', label: 'Registration fee', type: 'number' }] : []),
     { k: 'plan', label: 'Plan', type: 'select', options: Object.keys(PLANS) }, { k: 'amount', label: 'Amount received', type: 'number', req: true },
     { k: 'start', label: 'New period starts', type: 'date', req: true }, { k: 'paidOn', label: 'Payment date', type: 'date', req: true }, { k: 'mode', label: 'Payment mode', type: 'select', options: PAY_MODES },
@@ -1989,6 +1995,137 @@ function membersCsv() {
 /* ======================================================================
    Actions
    ====================================================================== */
+/* ---------------- workout plans (in My Clients and on each member) ---------------- */
+// Trainers write plans and send them for approval; the Owner or a Manager publishes them.
+// Plan purchases are payments of type 'workout_plan' on the member, so they appear in income,
+// targets, invoices and the member's own payments list.
+const WK_STATUS = { draft: ['Draft', 'neutral'], pending: ['Waiting for approval', 'warn'], published: ['Published', 'good'], archived: ['Hidden', 'neutral'] };
+const wkLevel = lv => (WORKOUT_LEVELS[lv] || { label: lv }).label;
+const wkCanEdit = p => isManager() || (p.author_id === me.id && ['draft', 'pending'].includes(p.status));
+const wkBought = memberId => (S.members[memberId]?.payments || []).filter(p => p.type === 'workout_plan');
+const wkBuyers = planId => list('members').filter(m => m.payments.some(p => p.type === 'workout_plan' && p.planId === planId)).length;
+function wkAccess(m, plan) {
+  if (wkBought(m.id).some(p => p.planId === plan.id)) return 'bought';
+  if (plan.level === 'beginner' && m.plan === 'Annual' && m.expiryDate && m.expiryDate >= today()) return 'annual';
+  return null;
+}
+function wkPanel() {
+  const plans = (S.wplans || []).filter(p => isManager() || p.status === 'published' || p.author_id === me.id);
+  const pend = plans.filter(p => p.status === 'pending').length;
+  return `<section class="panel"><div class="panel-head"><div><h2>Workout plans</h2><div class="meta">Members see published plans in the Member portal. Day 1 is a free preview; the rest unlocks when a payment is recorded on the member.${isManager() ? '' : ' Your plans go live after the Owner or a Manager approves them.'}</div></div>
+    <div class="actions">${isManager() && pend ? `<span class="chip warn">${pend} waiting for approval</span>` : ''}<button class="btn primary" data-act="wkNew">New plan</button></div></div>
+    ${plans.length ? `<div class="tbl-wrap"><table><thead><tr><th>Plan</th><th>Level</th><th class="num">Price</th><th>Workouts</th><th>By</th><th>Status</th><th class="num">Members</th><th></th></tr></thead><tbody>
+    ${plans.map(p => { const [sl, sc] = WK_STATUS[p.status] || [p.status, 'neutral'];
+      return `<tr><td><b>${esc(p.title)}</b><div class="meta">${p.weeks ? p.weeks + ' weeks · ' : ''}${p.days_per_week ? p.days_per_week + ' days a week' : ''}</div></td><td>${esc(wkLevel(p.level))}</td><td class="num">${esc(money(p.price))}${p.level === 'beginner' ? '<div class="meta">free for Annual</div>' : ''}</td><td>${(p.days || []).length}</td><td>${esc(p.author_name || personName(p.author_id) || '—')}</td><td><span class="chip ${sc}">${esc(sl)}</span></td><td class="num">${wkBuyers(p.id)}</td>
+      <td><div class="row-actions"><button class="btn sm" data-act="wkView" data-id="${p.id}">View</button>${wkCanEdit(p) ? `<button class="btn sm" data-act="wkEdit" data-id="${p.id}">Edit</button>` : ''}
+      ${!isManager() && p.author_id === me.id && p.status === 'draft' ? `<button class="btn sm primary" data-act="wkStatus" data-id="${p.id}" data-v="pending">Send for approval</button>` : ''}
+      ${isManager() && p.status !== 'published' ? `<button class="btn sm primary" data-act="wkStatus" data-id="${p.id}" data-v="published">${p.status === 'pending' ? 'Approve & publish' : 'Publish'}</button>` : ''}
+      ${isManager() && p.status === 'published' ? `<button class="btn sm" data-act="wkStatus" data-id="${p.id}" data-v="archived">Hide</button>` : ''}
+      ${isManager() && p.status === 'pending' ? `<button class="btn sm" data-act="wkStatus" data-id="${p.id}" data-v="draft">Send back</button>` : ''}</div></td></tr>`; }).join('')}
+    </tbody></table></div>` : '<div class="empty">No workout plans yet. Create the first one.</div>'}</section>`;
+}
+// Builder: one block per workout day, one row per exercise.
+const wkExRow = (d, j, x = {}) => `<div class="wk-ex" data-ex>
+  <input name="d${d}x${j}n" placeholder="Exercise" value="${esc(x.n || '')}" aria-label="Exercise">
+  <input name="d${d}x${j}m" placeholder="Machine" value="${esc(x.m || '')}" aria-label="Machine" list="wkMachines">
+  <input name="d${d}x${j}s" placeholder="Sets" value="${esc(x.s ?? '')}" aria-label="Sets" inputmode="numeric">
+  <input name="d${d}x${j}r" placeholder="Reps / time" value="${esc(x.r || '')}" aria-label="Reps or time">
+  <input name="d${d}x${j}rest" placeholder="Rest" value="${esc(x.rest || '')}" aria-label="Rest">
+  <input class="wk-how" name="d${d}x${j}h" placeholder="How to do it (one or two short lines)" value="${esc(x.h || '')}" aria-label="How to do it">
+  <button type="button" class="btn sm" data-act="wkExDel" aria-label="Remove exercise">✕</button></div>`;
+const wkDayBlock = (d, day = { x: [{}, {}, {}] }) => `<fieldset class="wk-day" data-day="${d}"><legend>Workout ${d + 1}</legend>
+  <div class="wk-day-head"><input name="d${d}t" placeholder="Name, e.g. Chest or Day 1 · Push" value="${esc(day.t || '')}" aria-label="Workout name"><input name="d${d}f" placeholder="Muscles worked" value="${esc(day.f || '')}" aria-label="Muscles worked"><button type="button" class="btn sm" data-act="wkDayDel" aria-label="Remove workout">Remove</button></div>
+  <input name="d${d}c" placeholder="Note for this workout (optional), e.g. warm up 8 min on the bike" value="${esc(day.c || '')}" aria-label="Note">
+  <div class="wk-exs">${(day.x || []).map((x, j) => wkExRow(d, j, x)).join('')}</div>
+  <button type="button" class="btn sm" data-act="wkExAdd">Add exercise</button></fieldset>`;
+const WK_MACHINES = ['45° leg press', 'Multipress (chest)', 'Multipress (shoulder)', 'High pulley', 'High pulley with rope', 'Low pulley / row', 'Leg curl machine', 'Leg extension machine', 'Chest fly / pec deck', 'Biceps curl machine', 'Triceps machine', 'Dumbbells', 'Adjustable bench + dumbbells', 'Kettlebell', 'Treadmill', 'Exercise bike', 'Cross-trainer', 'Battle ropes', 'Turf area', 'Mat', 'Floor'];
+function wkForm(id) {
+  const p = id ? (S.wplans || []).find(x => x.id === id) : { title: '', level: 'beginner', price: WORKOUT_LEVELS.beginner.price, weeks: 4, days_per_week: 3, summary: '', days: [{ x: [{}, {}, {}] }] };
+  if (!p) return;
+  openModal(id ? `Edit ${p.title}` : 'New workout plan', fieldsHtml([
+    { k: 'title', label: 'Plan name', req: true, full: true, ph: 'e.g. Beginner Foundations' },
+    { k: 'level', label: 'Level', type: 'select', options: Object.entries(WORKOUT_LEVELS).map(([k, v]) => [k, `${v.label} (usually ${money(v.price)})`]) },
+    { k: 'price', label: 'Price', type: 'number', req: true, hint: 'Beginner plans are free for members on an active Annual plan.' },
+    { k: 'weeks', label: 'Length (weeks)', type: 'number' }, { k: 'days_per_week', label: 'Days a week', type: 'number' },
+    { k: 'summary', label: 'What members get', type: 'textarea', full: true, ph: 'Goal, who it suits and the suggested weekly schedule' },
+  ], p) + `<datalist id="wkMachines">${WK_MACHINES.map(m => `<option value="${esc(m)}">`).join('')}</datalist>
+    <div class="sec">Workouts</div><div class="meta">Write the machine name exactly as on the machine, so members can follow the guide on it.</div>
+    <div id="wkDays">${(p.days.length ? p.days : [{ x: [{}] }]).map((d, i) => wkDayBlock(i, d)).join('')}</div>
+    <button type="button" class="btn" data-act="wkDayAdd">Add workout</button>`, {
+    submitLabel: id ? 'Save plan' : 'Save as draft',
+    submit: v => {
+      const days = [];
+      for (let d = 0; d < 60; d++) {
+        if (!(`d${d}t` in v)) continue;
+        const x = [];
+        for (let j = 0; j < 60; j++) { if (!(`d${d}x${j}n` in v)) continue; const n = v[`d${d}x${j}n`]; if (!n) continue; x.push({ n, m: v[`d${d}x${j}m`], s: Number(v[`d${d}x${j}s`]) || v[`d${d}x${j}s`], r: v[`d${d}x${j}r`], rest: v[`d${d}x${j}rest`], h: v[`d${d}x${j}h`] }); }
+        if (v[`d${d}t`] || x.length) days.push({ t: v[`d${d}t`] || `Workout ${days.length + 1}`, f: v[`d${d}f`] || '', ...(v[`d${d}c`] ? { c: v[`d${d}c`] } : {}), x });
+      }
+      if (!v.title) return toast('Give the plan a name.');
+      if (!days.length || !days.some(d => d.x.length)) return toast('Add at least one workout with an exercise.');
+      const row = { title: v.title, level: v.level, price: Number(v.price || 0), weeks: numOrNull(v.weeks), days_per_week: numOrNull(v.days_per_week), summary: v.summary || null, days, updated_at: new Date().toISOString() };
+      if (!id) Object.assign(row, { author_name: ctx().name, status: 'draft' });
+      return mutate(() => q(id ? supabase.from('workout_plans').update(row).eq('id', id) : supabase.from('workout_plans').insert(row)), id ? 'Plan saved' : isManager() ? 'Draft saved. Publish it when ready.' : 'Draft saved. Send it for approval when ready.');
+    },
+  });
+  const lv = $('#f_level'), pr = $('#f_price'); if (lv && pr) lv.addEventListener('change', () => { pr.value = WORKOUT_LEVELS[lv.value].price; });
+}
+function wkView(id) {
+  const p = (S.wplans || []).find(x => x.id === id); if (!p) return;
+  openModal(p.title, `<div class="meta">${esc(wkLevel(p.level))} · ${esc(money(p.price))}${p.weeks ? ` · ${p.weeks} weeks` : ''}${p.days_per_week ? ` · ${p.days_per_week} days a week` : ''} · by ${esc(p.author_name || '—')}</div>${p.summary ? `<p>${esc(p.summary)}</p>` : ''}
+    ${(p.days || []).map(d => `<div class="sec">${esc(d.t)}${d.f ? ` <span class="meta">· ${esc(d.f)}</span>` : ''}</div>${d.c ? `<div class="meta">${esc(d.c)}</div>` : ''}<div class="tbl-wrap"><table><thead><tr><th>Exercise</th><th>Machine</th><th>Sets × reps</th><th>Rest</th></tr></thead><tbody>${(d.x || []).map(x => `<tr><td><b>${esc(x.n)}</b>${x.h ? `<div class="meta">${esc(x.h)}</div>` : ''}</td><td>${esc(x.m || '—')}</td><td>${esc(x.s)} × ${esc(x.r)}</td><td>${esc(x.rest || '—')}</td></tr>`).join('')}</tbody></table></div>`).join('')}`);
+}
+function wkRenumber() {
+  document.querySelectorAll('#wkDays .wk-day').forEach((f, d) => {
+    f.dataset.day = d; f.querySelector('legend').textContent = `Workout ${d + 1}`;
+    for (const el of f.querySelectorAll('[name]')) el.name = el.name.replace(/^d\d+/, 'd' + d);
+    f.querySelectorAll('[data-ex]').forEach((r, j) => { for (const el of r.querySelectorAll('[name]')) el.name = el.name.replace(/^d(\d+)x\d+/, `d$1x${j}`); });
+  });
+}
+// Member page: plans the member has, workouts logged, and recording a plan payment.
+function wkMemberPanel(m) {
+  const plans = (S.wplans || []).filter(p => p.status === 'published');
+  const bought = wkBought(m.id); const spent = bought.reduce((s, p) => s + p.amount, 0);
+  const logs = (S.wlogs || []).filter(l => l.member_id === m.id && l.items && l.items.length);
+  const days = new Set(logs.map(l => l.done_on)); const thisMonth = [...days].filter(d => mKey(d) === curMonth()).length;
+  const have = plans.map(p => ({ p, a: wkAccess(m, p) })).filter(x => x.a);
+  return `<section class="panel"><div class="panel-head"><h2>Workout plans</h2><button class="btn sm primary" data-act="wkUnlock" data-id="${m.id}">Unlock a plan</button></div>
+    <div class="meta">${days.size} workout day${days.size === 1 ? '' : 's'} logged · ${thisMonth} this month · ${esc(money(spent))} spent on plans</div>
+    ${have.length ? `<div class="list">${have.map(({ p, a }) => { const pl = logs.filter(l => l.plan_id === p.id); return `<div class="li"><div><b>${esc(p.title)}</b><div class="meta">${esc(wkLevel(p.level))} · ${pl.length} workout${pl.length === 1 ? '' : 's'} ticked${pl.length ? ' · last ' + esc(fmtShort(pl.map(l => l.done_on).sort().pop())) : ''}</div></div><span class="chip good">${a === 'annual' ? 'Free with Annual' : 'Unlocked'}</span></div>`; }).join('')}</div>` : '<div class="empty">No plans unlocked yet. Members can still try Day 1 of every plan in the Member portal.</div>'}</section>`;
+}
+function wkUnlockForm(memberId) {
+  const m0 = S.members[memberId]; if (!m0) return; const m = { ...m0, id: memberId };
+  const opts = (S.wplans || []).filter(p => p.status === 'published' && !wkAccess(m, p));
+  if (!opts.length) return toast(`${m.name} already has every published plan.`);
+  openModal(`Unlock a plan · ${m.name}`, fieldsHtml([
+    { k: 'plan', label: 'Workout plan', type: 'select', options: opts.map(p => [p.id, `${p.title} (${wkLevel(p.level)}) · ${money(p.price)}`]), full: true },
+    { k: 'amount', label: 'Amount received', type: 'number', req: true }, { k: 'paidOn', label: 'Payment date', type: 'date', req: true },
+    { k: 'mode', label: 'Payment mode', type: 'select', options: PAY_MODES }, { k: 'offer', label: 'Offer applied', ph: 'optional', full: true },
+  ], { plan: opts[0].id, amount: opts[0].price, paidOn: today(), mode: 'UPI' }), {
+    submitLabel: 'Record payment & unlock',
+    submit: v => { const p = opts.find(x => x.id === v.plan); if (!p) return;
+      return mutate(() => q(supabase.from('payments').insert({ member_id: memberId, paid_on: v.paidOn, amount: Number(v.amount || 0), type: 'workout_plan', plan: p.title, workout_plan_id: p.id, mode: v.mode, offer: v.offer || null })), `${p.title} unlocked for ${m.name}`)
+        .then(ok => { if (ok) setTimeout(() => invoiceModal(memberId, null, true), 350); }); },
+  });
+  const sel = $('#f_plan'), amt = $('#f_amount'); if (sel && amt) sel.addEventListener('change', () => { const p = opts.find(x => x.id === sel.value); if (p) amt.value = p.price; });
+}
+// Plan spend since the member's last membership payment, shown at renewal as a reward hint.
+function wkSinceRenewal(m) {
+  const last = m.payments.filter(p => p.type === 'new' || p.type === 'renewal').map(p => p.date).sort().pop() || '0000';
+  const ps = m.payments.filter(p => p.type === 'workout_plan' && p.date >= last);
+  return { n: ps.length, amount: ps.reduce((s, p) => s + p.amount, 0) };
+}
+const payLabel = p => p.type === 'registration' ? 'Registration fee' : p.type === 'new' ? 'Joining · ' + esc(p.plan || '') : p.type === 'workout_plan' ? 'Workout plan · ' + esc(p.plan || '') : 'Renewal · ' + esc(p.plan || '');
+const WK_ACT = {
+  wkNew: () => wkForm(null), wkEdit: d => wkForm(d.id), wkView: d => wkView(d.id), wkUnlock: d => wkUnlockForm(d.id),
+  wkStatus: d => { const v = d.v; const row = { status: v, updated_at: new Date().toISOString(), ...(v === 'published' ? { approved_by: me.id } : {}) };
+    mutate(() => q(supabase.from('workout_plans').update(row).eq('id', d.id)), { published: 'Plan published. Members can see it now.', pending: 'Sent to the Owner and Managers for approval', archived: 'Plan hidden from members', draft: 'Sent back to the trainer as a draft' }[v]); },
+  wkDayAdd: () => { const box = $('#wkDays'); if (!box) return; box.insertAdjacentHTML('beforeend', wkDayBlock(box.children.length)); wkRenumber(); },
+  wkDayDel: (d, el) => { const f = el && el.closest('.wk-day'); if (f && $('#wkDays').children.length > 1) { f.remove(); wkRenumber(); } },
+  wkExAdd: (d, el) => { const f = el && el.closest('.wk-day'); if (!f) return; const box = f.querySelector('.wk-exs'); box.insertAdjacentHTML('beforeend', wkExRow(Number(f.dataset.day), box.children.length)); wkRenumber(); },
+  wkExDel: (d, el) => { const r = el && el.closest('[data-ex]'); if (r && r.parentElement.children.length > 1) { r.remove(); wkRenumber(); } },
+};
+
 const ACT = {
   bAdd: () => openModal('Add expense', buildExpenseForm(), { submit: v => { const r = bClean(v); if (!r.name) return toast('Enter an expense name.'); const max = Math.max(0, ...((S.build || {}).expenses || []).map(e => Number(e.sort) || 0)); return mutate(() => q(supabase.from('build_expenses').insert({ ...r, sort: max + 1 })), `${r.name} added`).then(ok => ok && closeModal()); }, submitLabel: 'Add expense' }),
   bEdit: d => { const e = ((S.build || {}).expenses || []).find(x => x.id === d.id); if (!e) return; openModal('Edit expense', buildExpenseForm(e), { submit: v => { const r = bClean(v); if (!r.name) return toast('Enter an expense name.'); return mutate(() => q(supabase.from('build_expenses').update({ ...r, updated_at: new Date().toISOString() }).eq('id', e.id)), 'Expense saved').then(ok => ok && closeModal()); } }); },
@@ -2040,7 +2177,7 @@ const ACT = {
   clockOut: d => mutate(() => q(supabase.from('staff_attendance').update({ clock_out: nowTime() }).eq('id', d.id)), `Clocked out at ${nowTime()}`),
   staffAtt: d => staffAttModal(d.id), staffTarget: d => staffTargetForm(d.id), attEdit: d => staffAttForm(d.sid, d.date),
   exportPayroll: () => { const m = ui.payMonth || curMonth(); const rows = [['Employee ID', 'Name', 'Title', 'Month', 'Salary', 'Working days', 'Present', 'Absent', 'Paid leave', 'LOP days', 'LOP amount', 'Incentive', 'Adjustment', 'Net pay', 'Paid on', 'Mode']]; for (const s of list('staff')) { const p = payrollFor(s.id, m); const sv = p.saved; rows.push([s.code, s.name, s.title, m, p.salary, p.eligible, p.present, p.absent, p.paidLeave, p.lop, p.lopAmt, p.incentive, sv ? sv.adjustment : '', sv ? sv.net_pay : p.net, sv ? sv.paid_on : '', sv ? sv.mode : '']); } download(`payroll-${m}.csv`, toCsv(rows)); },
-  exportFinance: () => { const m = ui.finMonth || curMonth(); const rows = [['Date', 'Type', 'Category', 'Description', 'Amount']]; for (const p of payments(m)) rows.push([p.date, 'Income', p.type === 'registration' ? 'Registration fee' : p.type === 'new' ? 'New membership' : 'Renewal', `${p.member} · ${p.plan || ''}`, p.amount]); for (const e of S.expenses.filter(x => mKey(x.spent_on) === m)) rows.push([e.spent_on, 'Expense', e.category, e.description || '', -Number(e.amount)]); for (const p of S.payroll.filter(x => x.month === m)) rows.push([p.paid_on, 'Expense', 'Salaries (payroll)', staffName(p.staff_id), -Number(p.net_pay)]); download(`income-expenses-${m}.csv`, toCsv(rows)); },
+  exportFinance: () => { const m = ui.finMonth || curMonth(); const rows = [['Date', 'Type', 'Category', 'Description', 'Amount']]; for (const p of payments(m)) rows.push([p.date, 'Income', p.type === 'registration' ? 'Registration fee' : p.type === 'new' ? 'New membership' : p.type === 'workout_plan' ? 'Workout plan' : 'Renewal', `${p.member} · ${p.plan || ''}`, p.amount]); for (const e of S.expenses.filter(x => mKey(x.spent_on) === m)) rows.push([e.spent_on, 'Expense', e.category, e.description || '', -Number(e.amount)]); for (const p of S.payroll.filter(x => x.month === m)) rows.push([p.paid_on, 'Expense', 'Salaries (payroll)', staffName(p.staff_id), -Number(p.net_pay)]); download(`income-expenses-${m}.csv`, toCsv(rows)); },
   setPassword: () => openModal('Set your password', fieldsHtml([{ k: 'pw', label: 'New password', type: 'password', req: true, hint: 'At least 8 characters' }]), { submit: async v => { if ((v.pw || '').length < 8) return toast('Use at least 8 characters.'); const { error } = await supabase.auth.updateUser({ password: v.pw, data: { password_set: true } }); if (error) return toast(friendly(error)); const { data } = await supabase.auth.getSession(); session = data.session || session; toast('Password saved'); render(); } }),
   signOut: async () => { closeModal(); await supabase.auth.signOut(); location.hash = ''; me = null; sessionUser = null; session = null; render(); },
   recheck: async () => { me = null; sessionUser = null; await onSession(session); },
@@ -2064,12 +2201,12 @@ const ACT = {
   closeModal: () => closeModal(),
 };
 
-Object.assign(ACT, HIRE_ACT);
+Object.assign(ACT, HIRE_ACT, WK_ACT);
 document.addEventListener('click', e => {
   const auth = e.target.closest('[data-auth]'); if (auth) { e.preventDefault(); renderLogin(auth.dataset.auth); return; }
   const el = e.target.closest('[data-act]'); if (!el) return;
   if (el.dataset.act === 'overlay') { if (e.target === el) closeModal(); return; }
-  const fn = ACT[el.dataset.act]; if (fn) { e.preventDefault(); fn(el.dataset); }
+  const fn = ACT[el.dataset.act]; if (fn) { e.preventDefault(); fn(el.dataset, el); }
 });
 document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.actInput === 'bSearch') { ui.bf.q = e.target.value; render(); } if (e.target.dataset && e.target.dataset.actInput === 'hireQ') { ui.hireQ = e.target.value; render(); } });
 document.addEventListener('change', e => {
