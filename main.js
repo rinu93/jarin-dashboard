@@ -1238,7 +1238,7 @@ async function runRecovery(form) {
 /* ======================================================================
    OWNER: backup & restore (Excel)
    ====================================================================== */
-const BACKUP_TABLES = ['settings', 'members', 'workout_plans', 'payments', 'attendance', 'workout_logs', 'member_history', 'member_offers', 'staff', 'staff_pay', 'staff_attendance', 'staff_targets', 'payroll', 'targets', 'equipment', 'equipment_costs', 'service_logs', 'service_costs', 'expenses', 'offers', 'enquiries'];
+const BACKUP_TABLES = ['settings', 'members', 'workout_plans', 'payments', 'attendance', 'workout_logs', 'member_health', 'food_logs', 'daily_logs', 'member_history', 'member_offers', 'staff', 'staff_pay', 'staff_attendance', 'staff_targets', 'payroll', 'targets', 'equipment', 'equipment_costs', 'service_logs', 'service_costs', 'expenses', 'offers', 'enquiries'];
 const JSON_COLS = new Set(['changes', 'payload', 'price_rows', 'days', 'items']);
 function vBackup() {
   const r = ui.restore;

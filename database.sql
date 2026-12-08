@@ -1538,3 +1538,150 @@ begin
     end loop;
   end if;
 end $$;
+
+-- Member portal: health profile, food log, daily log (water, steps, sleep, body) and studio community counts.
+create table if not exists public.member_health (
+  member_id uuid primary key references public.members(id) on delete cascade,
+  sex text check (sex in ('male','female')),
+  birth_year int check (birth_year between 1920 and 2020),
+  height_cm numeric(5,1) check (height_cm between 100 and 230),
+  activity text not null default 'light' check (activity in ('sedentary','light','moderate','active')),
+  goal_kind text not null default 'maintain' check (goal_kind in ('lose','maintain','gain')),
+  target_kg numeric(5,1) check (target_kg between 25 and 250),
+  water_goal_ml int not null default 2500 check (water_goal_ml between 500 and 8000),
+  step_goal int not null default 8000 check (step_goal between 1000 and 50000),
+  sleep_goal_min int not null default 480 check (sleep_goal_min between 240 and 720),
+  kcal_override int check (kcal_override between 1000 and 6000),
+  accent text check (accent ~ '^[a-z]{2,12}$'),
+  updated_at timestamptz not null default now()
+);
+create table if not exists public.food_logs (
+  id uuid primary key default gen_random_uuid(),
+  member_id uuid not null default public.my_member_id() references public.members(id) on delete cascade,
+  eaten_on date not null default ((now() at time zone 'Asia/Kolkata')::date),
+  meal text not null check (meal in ('breakfast','lunch','snack','dinner')),
+  food text not null check (length(food) between 1 and 80),
+  qty numeric(6,2) not null default 1 check (qty > 0 and qty <= 50),
+  unit text check (length(unit) <= 30),
+  kcal numeric(7,1) not null check (kcal between 0 and 5000),
+  protein numeric(6,1) not null default 0 check (protein between 0 and 500),
+  carbs numeric(6,1) not null default 0 check (carbs between 0 and 800),
+  fat numeric(6,1) not null default 0 check (fat between 0 and 400),
+  eaten_at time,
+  created_at timestamptz not null default now()
+);
+create index if not exists food_logs_member_day on public.food_logs (member_id, eaten_on);
+create table if not exists public.daily_logs (
+  member_id uuid not null default public.my_member_id() references public.members(id) on delete cascade,
+  day date not null check (day >= date '2024-01-01'),
+  water_ml int check (water_ml between 0 and 10000),
+  steps int check (steps between 0 and 100000),
+  sleep_min int check (sleep_min between 0 and 1440),
+  bed_time time, wake_time time,
+  sleep_quality smallint check (sleep_quality between 1 and 5),
+  weight_kg numeric(5,1) check (weight_kg between 20 and 300),
+  waist_cm numeric(5,1) check (waist_cm between 30 and 250),
+  body_fat numeric(4,1) check (body_fat between 2 and 70),
+  updated_at timestamptz not null default now(),
+  primary key (member_id, day)
+);
+alter table public.member_health enable row level security;
+alter table public.food_logs enable row level security;
+alter table public.daily_logs enable row level security;
+-- members read and write only their own rows; staff can read for coaching
+drop policy if exists mh_read on public.member_health;   create policy mh_read on public.member_health for select using (is_staff() or member_id = my_member_id());
+drop policy if exists mh_insert on public.member_health; create policy mh_insert on public.member_health for insert with check (member_id = my_member_id());
+drop policy if exists mh_update on public.member_health; create policy mh_update on public.member_health for update using (member_id = my_member_id()) with check (member_id = my_member_id());
+drop policy if exists food_read on public.food_logs;     create policy food_read on public.food_logs for select using (is_staff() or member_id = my_member_id());
+drop policy if exists food_insert on public.food_logs;   create policy food_insert on public.food_logs for insert with check (member_id = my_member_id());
+drop policy if exists food_update on public.food_logs;   create policy food_update on public.food_logs for update using (member_id = my_member_id()) with check (member_id = my_member_id());
+drop policy if exists food_delete on public.food_logs;   create policy food_delete on public.food_logs for delete using (member_id = my_member_id());
+drop policy if exists dl_read on public.daily_logs;      create policy dl_read on public.daily_logs for select using (is_staff() or member_id = my_member_id());
+drop policy if exists dl_insert on public.daily_logs;    create policy dl_insert on public.daily_logs for insert with check (member_id = my_member_id());
+drop policy if exists dl_update on public.daily_logs;    create policy dl_update on public.daily_logs for update using (member_id = my_member_id()) with check (member_id = my_member_id());
+drop policy if exists dl_delete on public.daily_logs;    create policy dl_delete on public.daily_logs for delete using (member_id = my_member_id());
+grant select, insert, update on public.member_health to authenticated;
+grant select, insert, update, delete on public.food_logs, public.daily_logs to authenticated;
+
+-- Studio-wide counts for the Community page. Numbers only, never names.
+create or replace function public.community_stats() returns json
+language plpgsql stable security definer set search_path = public as $$
+declare d date := (now() at time zone 'Asia/Kolkata')::date;
+begin
+  if my_member_id() is null and not is_staff() then return null; end if;
+  return json_build_object(
+    'active', (select count(*) from members where expiry_date >= d and not coalesce(frozen,false)),
+    'today', (select count(distinct member_id) from attendance where visit_date = d),
+    'week', (select count(*) from attendance where visit_date > d - 7),
+    'week_prev', (select count(*) from attendance where visit_date > d - 14 and visit_date <= d - 7),
+    'workouts', (select count(*) from workout_logs where done_on > d - 7),
+    'workouts_prev', (select count(*) from workout_logs where done_on > d - 14 and done_on <= d - 7),
+    'days', (select coalesce(json_agg(json_build_object('d', g::date, 'n', (select count(*) from attendance a where a.visit_date = g::date)) order by g), '[]') from generate_series(d - 6, d, interval '1 day') g),
+    'plans', (select coalesce(json_agg(json_build_object('id', p.id, 'title', p.title, 'level', p.level, 'n', (select count(distinct l.member_id) from workout_logs l where l.plan_id = p.id and l.done_on > d - 30)) order by p.created_at), '[]') from workout_plans p where p.status = 'published')
+  );
+end $$;
+revoke all on function public.community_stats() from public, anon;
+grant execute on function public.community_stats() to authenticated;
+
+create or replace function public.restore_backup(p jsonb) returns json
+language plpgsql security definer set search_path = public as $$
+declare
+  t text; n int; cols text; counts jsonb := '{}'::jsonb;
+  tables text[] := array['staff','staff_pay','staff_attendance','staff_targets','payroll','members','workout_plans','payments','attendance','workout_logs','member_health','food_logs','daily_logs',
+                         'member_history','member_offers','targets','equipment','equipment_costs','service_logs','service_costs','expenses','offers','enquiries','site_content','build_settings','build_expenses'];
+begin
+  if not public.is_owner() then return json_build_object('ok', false, 'reason', 'not_owner'); end if;
+  perform set_config('jfs.restoring', 'on', true);
+  if jsonb_typeof(p->'settings') = 'array' and jsonb_array_length(p->'settings') > 0 then
+    update public.settings s set
+      gym_name = coalesce(x.gym_name, s.gym_name), currency = coalesce(x.currency, s.currency),
+      member_prefix = coalesce(x.member_prefix, s.member_prefix), employee_prefix = coalesce(x.employee_prefix, s.employee_prefix),
+      registration_fee = coalesce(x.registration_fee, s.registration_fee), paid_leaves_per_month = coalesce(x.paid_leaves_per_month, s.paid_leaves_per_month),
+      renewal_offer_window_days = coalesce(x.renewal_offer_window_days, s.renewal_offer_window_days), reminder = coalesce(x.reminder, s.reminder)
+    from jsonb_populate_recordset(null::public.settings, p->'settings') x where s.id = 1;
+  end if;
+  foreach t in array tables loop
+    if jsonb_typeof(p->t) <> 'array' then continue; end if;
+    execute format('create temp table _r on commit drop as select * from jsonb_populate_recordset(null::public.%I, $1)', t) using p->t;
+    if t = 'staff' then update _r set profile_id = null where profile_id is not null and not exists (select 1 from public.profiles x where x.id = _r.profile_id); end if;
+    if t = 'members' then
+      update _r set brought_by = null where brought_by is not null and not exists (select 1 from public.profiles x where x.id = _r.brought_by);
+      update _r set trainer_id = null where trainer_id is not null and not exists (select 1 from public.staff x where x.id = _r.trainer_id);
+    end if;
+    if t = 'workout_plans' then
+      update _r set author_id = null where author_id is not null and not exists (select 1 from public.profiles x where x.id = _r.author_id);
+      update _r set approved_by = null where approved_by is not null and not exists (select 1 from public.profiles x where x.id = _r.approved_by);
+    end if;
+    if t = 'payments' then
+      update _r set workout_plan_id = null where workout_plan_id is not null and not exists (select 1 from public.workout_plans x where x.id = _r.workout_plan_id);
+    end if;
+    if t = 'service_logs' then update _r set logged_by = null where logged_by is not null and not exists (select 1 from public.profiles x where x.id = _r.logged_by); end if;
+    if t = 'service_costs' then delete from _r where not exists (select 1 from public.service_logs x where x.id = _r.log_id); end if;
+    if t = 'equipment_costs' then delete from _r where not exists (select 1 from public.equipment x where x.id = _r.equipment_id); end if;
+    if t = 'workout_logs' then
+      delete from _r where not exists (select 1 from public.workout_plans x where x.id = _r.plan_id) or not exists (select 1 from public.members x where x.id = _r.member_id);
+    end if;
+    if t in ('member_health','food_logs','daily_logs') then delete from _r where not exists (select 1 from public.members x where x.id = _r.member_id); end if;
+    -- columns missing from older backups get their default value
+    select string_agg(case when c.column_default is not null then format('coalesce(%I, %s)', c.column_name, c.column_default) else quote_ident(c.column_name) end, ', ' order by c.ordinal_position)
+      into cols from information_schema.columns c where c.table_schema = 'public' and c.table_name = t;
+    if t in ('site_content','build_settings') then
+      execute format('insert into public.%I select %s from _r on conflict (key) do update set value = excluded.value', t, cols);
+    else
+      execute format('insert into public.%I select %s from _r on conflict do nothing', t, cols);
+    end if;
+    get diagnostics n = row_count;
+    counts := counts || jsonb_build_object(t, n);
+    drop table _r;
+  end loop;
+  perform setval('public.member_code_seq', greatest(1, coalesce((select max(nullif(regexp_replace(member_code, '\D', '', 'g'), '')::bigint) from public.members), 0)), true)
+    where exists (select 1 from public.members);
+  perform setval('public.employee_code_seq', greatest(1, coalesce((select max(nullif(regexp_replace(employee_code, '^.*?(\d+)$', '\1'), '')::bigint) from public.staff), 0)), true)
+    where exists (select 1 from public.staff);
+  perform set_config('jfs.restoring', 'off', true);
+  return json_build_object('ok', true, 'inserted', counts);
+end $$;
+revoke all on function public.restore_backup(jsonb) from public, anon;
+grant execute on function public.restore_backup(jsonb) to authenticated;
+
+revoke all on public.member_health, public.food_logs, public.daily_logs from anon;
