@@ -5,6 +5,21 @@ loss of pay, targets, expenses vs income, building loan, equipment, hiring (jobs
 database), website content, gym photos and logo animations, team logins, and Excel backup and restore.
 Roles: Owner/Admin, Manager, Trainer, Receptionist.
 
+## How everything is connected
+
+| Piece | Where | Notes |
+|---|---|---|
+| Website code | GitHub `rinu93/jarin-website` (branch `main`) | Public site, Ask JARIN chat, Member portal at `/member` |
+| Dashboard code | GitHub `rinu93/jarin-dashboard` (branch `main`) | Employee Dashboard for Owner, Manager, Trainer, Receptionist |
+| Hosting | Vercel projects `jarin-website` and `jarin-dashboard` | Every push to `main` builds and goes live automatically |
+| Live addresses | https://jarin-website.vercel.app and https://jarin-dashboard.vercel.app | |
+| Database and logins | Supabase project **JARIN GYM WEBSITE** (`yuvcjkdinbmjwfjwbxeb`) | Both sites use the same database and the same sign-in accounts |
+| Owner sign-in | The owner's Gmail account, role **Owner** in Supabase | Managers and staff are invited from Team & logins |
+
+Flow: edit code → push to GitHub `main` → Vercel builds → site live → the site reads and writes Supabase.
+Shared files (`content.js`, `photos.js`, `loader.js`, `logomotion.js`, `brand.js`) and `public/photos/` are kept
+identical in both repositories.
+
 ## 1. Database (Supabase)
 `database.sql` is the complete, current database in one file, and it is already applied to the Supabase
 project **JARIN GYM WEBSITE** (`yuvcjkdinbmjwfjwbxeb`). For a brand-new project, paste it into Supabase →
