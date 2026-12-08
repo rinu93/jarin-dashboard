@@ -653,3 +653,8 @@ a{color:#D9A273}
 /* Phone photos have dark bands top and bottom: zoom past them. */
 @media (max-aspect-ratio:20/23) and (max-width:600px){.auth::before,.auth::after{background-size:auto 134%;background-position:center 46%}}
 .auth-card .auth-logo,.auth-card .auth-reel{backface-visibility:visible}
+
+/* Sign-in logo: vector, tinted copper on the glass (no dark disc behind it). */
+.auth-reel.jm-host{width:auto;aspect-ratio:auto;margin:-4px auto 2px;-webkit-mask-image:none;mask-image:none}
+.auth-reel.jm-host .jm svg{width:118px}
+.auth-reel.jm-host .jm-word b{font-size:40px}

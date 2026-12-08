@@ -1,4 +1,5 @@
 import './styles.css';
+import { playLogo } from './logomotion.js';
 import { WEBSITE_URL } from './config.js';
 import { logoUrl, BRAND, LOCKUP, TAGLINE, MARK } from './brand.js';
 import { supabase, configured } from './supabase.js';
@@ -1644,10 +1645,11 @@ function leaveAuth() {
   authLeaving = new Promise(r => setTimeout(r, 520)).then(() => { authLeaving = null; });
 }
 function mountAuthReel() {
-  const el = document.getElementById('authReel'); if (!el) return;
-  const cfg = authReelCfg; const on = cfg && cfg.dashboard !== false && (cfg.videos || []).some(v => v.enabled !== false);
-  el.hidden = !on; document.querySelector('.auth-card')?.classList.toggle('with-reel', !!on);
-  if (on) mountReel(el, cfg);
+  // The sign-in card shows the vector JARIN logo in motion (Iron Lock, then a slow Copper Sweep), tinted copper on the glass.
+  const el = document.getElementById('authReel'); if (!el || el.dataset.on) return;
+  el.dataset.on = '1'; el.hidden = false; el.classList.add('jm-host');
+  document.querySelector('.auth-card')?.classList.add('with-reel');
+  playLogo(el, 'card');
 }
 if (configured) supabase.from('site_content').select('value').eq('key', 'logo_reel').maybeSingle().then(({ data }) => { authReelCfg = data ? data.value : DEFAULT_CONTENT.logo_reel; mountAuthReel(); }, () => {});
 if (configured) supabase.from('site_content').select('value').eq('key', 'photo_reel').maybeSingle().then(({ data }) => { if (data) backdrop.setConfig({ photo_reel: data.value }); }, () => {});

@@ -2,8 +2,9 @@
 // browser tab (website, Employee login, Member login), for the length the owner set, then dissolves
 // through frosted glass into the page. Settings: Employee Dashboard → Themes → Logo animations.
 // Shared by the website, the Member portal and the Employee Dashboard. Keep copies in sync.
-import { DEFAULT_CONTENT, LOGO_VIDEOS, introFor } from './content.js';
+import { DEFAULT_CONTENT, introFor } from './content.js';
 import { supabase, configured } from './supabase.js';
+import { playLogo } from './logomotion.js';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const CACHE = 'jarin-logo-reel';
@@ -17,9 +18,8 @@ const CSS = `html.jl-on,html.jl-on body{overflow:hidden}
 .jl-wp.on{opacity:1;transform:scale(1)}
 .jl-shade{position:absolute;inset:0;background:radial-gradient(38% 34% at 50% 50%,rgba(5,5,5,.8),rgba(5,5,5,.3) 70%,rgba(5,5,5,.55));pointer-events:none}
 .jl-card{position:relative;z-index:2;width:min(420px,84vw);display:grid;justify-items:center;gap:14px;transition:transform 1.1s cubic-bezier(.2,.7,.2,1),opacity .8s ease,filter .9s ease}
-.jl-reel{width:100%;aspect-ratio:1;-webkit-mask-image:radial-gradient(closest-side,#000 62%,transparent 100%);mask-image:radial-gradient(closest-side,#000 62%,transparent 100%)}
-.jl-reel video{width:100%;height:100%;object-fit:cover;display:block;mix-blend-mode:screen;transition:opacity .35s ease}
-.jl-reel.swap video{opacity:0}
+.jl-logo{width:100%;min-height:220px;display:grid;place-items:center}
+.jl-logo .jm svg{width:clamp(110px,34%,160px)}
 .jl-bar{width:70%;height:2px;border-radius:2px;background:rgba(244,235,226,.14);overflow:hidden;transition:opacity .4s}
 .jl-bar i{display:block;height:100%;width:100%;transform:scaleX(0);transform-origin:left center;background:linear-gradient(90deg,#8C4422,#EBB48F)}
 .jl-bar i.run{animation:jl-bar linear forwards}
@@ -50,40 +50,28 @@ export function showLoader(screen = 'website') {
   el.className = 'jl'; el.setAttribute('role', 'img'); el.setAttribute('aria-label', 'JARIN Fitness Studio');
   const tall = innerHeight > innerWidth * 1.15;
   el.innerHTML = `<img class="jl-wp" alt="" aria-hidden="true" decoding="async" src="/photos/${WALL}${tall ? '-p' : (innerWidth < 900 && (devicePixelRatio || 1) < 1.5 ? '-sm' : '')}.webp"><div class="jl-shade" aria-hidden="true"></div>
-    <div class="jl-card"><div class="jl-reel" aria-hidden="true"><video muted playsinline preload="auto" disablepictureinpicture></video></div><div class="jl-bar" aria-hidden="true"><i></i></div></div>`;
+    <div class="jl-card"><div class="jl-logo"></div><div class="jl-bar" aria-hidden="true"><i></i></div></div>`;
   const wp = el.querySelector('.jl-wp'); const showWp = () => wp.classList.add('on'); if (wp.complete) requestAnimationFrame(showWp); else wp.addEventListener('load', showWp);
   document.body.appendChild(el);
   document.documentElement.classList.add('jl-on');
-  const reel = el.querySelector('.jl-reel'); const v = el.querySelector('video'); const bar = el.querySelector('.jl-bar i');
-  v.muted = true;
+  const bar = el.querySelector('.jl-bar i'); let stopLogo = () => {};
 
   let done; const revealed = new Promise(r => { done = r; });
   let closed = false;
   const close = (fast = false) => {
     if (closed) return; closed = true;
     document.documentElement.classList.remove('jl-on');
-    const finish = () => { v.pause(); el.remove(); style.remove(); done(); };
+    const finish = () => { stopLogo(); el.remove(); style.remove(); done(); };
     if (fast) { el.classList.add('out'); setTimeout(finish, 600); return; }
     el.classList.add('glass');                                   // page appears behind frosted glass
     setTimeout(() => el.classList.add('out'), 650);               // glass clears
     setTimeout(finish, 1700);
   };
 
-  let list = [], i = 0;
-  const load = () => { const id = list[i]; v.poster = `/media/${id}.jpg`; v.src = `/media/${id}.mp4`; if (!reduced) v.play().catch(() => {}); };
-  v.addEventListener('ended', () => {
-    if (list.length < 2) return;
-    reel.classList.add('swap');
-    setTimeout(() => { i = (i + 1) % list.length; load(); reel.classList.remove('swap'); }, 300);
-  });
-
   const start = rc => {
     const c = introFor(rc, screen);
-    const enabled = ((rc && rc.videos) || DEFAULT_CONTENT.logo_reel.videos).filter(x => x.enabled !== false && LOGO_VIDEOS[x.id]).map(x => x.id);
-    list = c.clip === 'all' ? enabled : [c.clip];
-    if (!c.on || !list.length) { close(true); return; }
-    v.loop = list.length === 1;
-    load();
+    if (!c.on) { close(true); return; }
+    stopLogo = playLogo(el.querySelector('.jl-logo'), 'intro');
     const secs = reduced ? 1.5 : c.seconds;
     bar.style.animationDuration = secs + 's'; bar.classList.add('run');
     setTimeout(() => close(), secs * 1000);
