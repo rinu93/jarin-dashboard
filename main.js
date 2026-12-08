@@ -1851,7 +1851,7 @@ function offerForm(id) {
   openModal(id ? 'Edit offer' : 'Add offer', fieldsHtml([{ k: 'title', label: 'Offer title', req: true, full: true }, { k: 'kind', label: 'Type', type: 'select', options: Object.entries(OFFER_KINDS) }, { k: 'tag', label: 'Badge (short)', ph: 'e.g. 35% OFF' },
     { k: 'highlight', label: 'Highlight chip', ph: 'e.g. First 150 registrations' }, { k: 'sort', label: 'Order on the website', type: 'number' },
     { k: 'startsOn', label: 'Starts on', type: 'date', hint: 'Shown as “Starts …” until then' }, { k: 'validUntil', label: 'Valid till', type: 'date' },
-    { k: 'rows', label: 'Prices (one per line)', type: 'textarea', full: true, hint: 'Write: Plan | old price | offer price   e.g.  12 months + Cult app | 18000 | 11700' },
+    { k: 'rows', label: 'Prices (one per line)', type: 'textarea', full: true, hint: 'Write: Plan | old price | offer price   e.g.  12 months + Cult app | 24000 | 15600' },
     { k: 'details', label: 'Details', type: 'textarea', full: true }, { k: 'audience', label: 'Show to', type: 'select', options: Object.entries(AUD), full: true }, { k: 'active', label: 'Live', type: 'checkbox', full: true }],
     { title: o.title, tag: o.tag, details: o.details, audience: o.audience, validUntil: o.valid_until, active: o.active, kind: o.kind || 'seasonal', highlight: o.highlight, sort: o.sort ?? 0, startsOn: o.starts_on, rows: (o.price_rows || []).map(r => `${r.label} | ${r.was || ''} | ${r.now}`).join('\n') }), {
     submit: v => {

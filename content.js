@@ -5,16 +5,17 @@
 
 export const DEFAULT_CONTENT = {
   facts: [
-    { value: '2,000 sq ft', label: 'Fully air-conditioned training floor' },
+    { value: '3,000 sq ft', label: 'Fully air-conditioned training floor' },
     { value: '6 AM – 10:30 PM', label: 'Open every day, 16.5 hours' },
     { value: 'Cult International', label: 'Endurance equipment partner' },
     { value: '3 trainers', label: 'On the floor, including a female trainer' },
   ],
-  fees: { registration: 1500, ptMonthly: 6000, trialPass: 300, locker: 300, gstNote: 'Prices in Indian Rupees, exclusive of GST as applicable.', banner: 'Grand opening · December 2026' },
+  fees: { registration: 500, ptMonthly: 6000, trialPass: 300, locker: 300, gstNote: 'Prices in Indian Rupees, exclusive of GST as applicable.', banner: 'Grand opening · December 2026' },
   plans: [
-    { id: 'monthly', name: 'Monthly', price: 1500, months: 1, cult: false, popular: false, enabled: true },
-    { id: 'half-yearly', name: 'Half-yearly', price: 9000, months: 6, cult: false, popular: false, enabled: true },
-    { id: 'annual', name: 'Annual', price: 18000, months: 12, cult: true, popular: true, enabled: true },
+    { id: 'monthly', name: 'Monthly', price: 2000, months: 1, cult: false, popular: false, enabled: true },
+    { id: 'quarterly', name: 'Quarterly', price: 6000, months: 3, cult: false, popular: false, enabled: true },
+    { id: 'half-yearly', name: 'Half-yearly', price: 12000, months: 6, cult: false, popular: false, enabled: true },
+    { id: 'annual', name: 'Annual', price: 24000, months: 12, cult: true, popular: true, enabled: true },
   ],
   benefits: [
     { text: 'Floor guidance from our trainers', who: 'all' },
