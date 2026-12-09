@@ -1623,6 +1623,62 @@ end $$;
 revoke all on function public.community_stats() from public, anon;
 grant execute on function public.community_stats() to authenticated;
 
+-- Levels and the monthly board (member app, Community page).
+-- XP: 10 a check-in day, 20 an active week (2+ check-ins Mon-Sun), 25 a finished workout, 2 an exercise ticked,
+-- 5 a logged day (3+ meals) and 10 more when that day's calories land within 80-115% of the member's daily target
+-- (kcal_override, else Mifflin-St Jeor from the health profile, as in the app's nutrition.js).
+-- The same rules run in the app (levels.js) as a fallback. Names show on the board only when a member opts in.
+alter table public.member_health add column if not exists show_on_board boolean not null default false;
+
+create or replace function public.member_xp(p_since date)
+returns table (member_id uuid, visits int, weeks int, workouts int, exercises int, logged int, balanced int, xp int)
+language sql stable security definer set search_path = public as $$
+  with
+  vis as (select a.member_id, count(distinct a.visit_date)::int n from attendance a where a.visit_date >= p_since group by 1),
+  wk as (select q.member_id, count(*)::int n from (select a.member_id, date_trunc('week', a.visit_date) w from attendance a
+           where a.visit_date >= p_since group by 1, 2 having count(distinct a.visit_date) >= 2) q group by 1),
+  wo as (select l.member_id, count(*) filter (where l.total > 0 and cardinality(l.items) >= l.total)::int done, coalesce(sum(cardinality(l.items)), 0)::int ex
+           from workout_logs l where l.done_on >= p_since group by 1),
+  tgt as (select h.member_id, coalesce(h.kcal_override::numeric, case when h.sex is not null and h.birth_year is not null and ht.cm is not null and wt.kg is not null then
+            greatest(case when h.sex = 'male' then 1500 else 1200 end,
+              round((round(round(10 * wt.kg + 6.25 * ht.cm - 5 * (extract(year from now()) - h.birth_year) + case when h.sex = 'male' then 5 else -161 end)
+                * case h.activity when 'sedentary' then 1.2 when 'moderate' then 1.55 when 'active' then 1.725 else 1.375 end)
+                + case h.goal_kind when 'lose' then -500 when 'gain' then 300 else 0 end) / 10) * 10) end) kcal
+          from member_health h join members m on m.id = h.member_id
+          cross join lateral (select coalesce(case when m.height_cm between 100 and 250 then m.height_cm end, case when h.height_cm between 100 and 250 then h.height_cm end) cm) ht
+          cross join lateral (select coalesce((select dl.weight_kg from daily_logs dl where dl.member_id = h.member_id and dl.weight_kg is not null order by dl.day desc limit 1), m.weight_kg) kg) wt),
+  fd as (select f.member_id, f.eaten_on, sum(f.kcal) kcal, count(distinct f.meal) meals from food_logs f where f.eaten_on >= p_since group by 1, 2),
+  fx as (select fd.member_id, count(*) filter (where fd.meals >= 3)::int logged,
+           count(*) filter (where fd.meals >= 3 and t.kcal is not null and fd.kcal between t.kcal * 0.8 and t.kcal * 1.15)::int balanced
+           from fd left join tgt t on t.member_id = fd.member_id group by 1)
+  select m.id, coalesce(vis.n, 0), coalesce(wk.n, 0), coalesce(wo.done, 0), coalesce(wo.ex, 0), coalesce(fx.logged, 0), coalesce(fx.balanced, 0),
+         (coalesce(vis.n, 0) * 10 + coalesce(wk.n, 0) * 20 + coalesce(wo.done, 0) * 25 + coalesce(wo.ex, 0) * 2 + coalesce(fx.logged, 0) * 5 + coalesce(fx.balanced, 0) * 10)::int
+  from members m left join vis on vis.member_id = m.id left join wk on wk.member_id = m.id left join wo on wo.member_id = m.id left join fx on fx.member_id = m.id
+$$;
+revoke all on function public.member_xp(date) from public, anon, authenticated;
+
+-- Top 10 of the last 30 days, the caller's own rank, XP and breakdown. Other members' names only when they opted in.
+create or replace function public.community_board() returns json
+language plpgsql stable security definer set search_path = public as $$
+declare me uuid := my_member_id(); d date := (now() at time zone 'Asia/Kolkata')::date; out json;
+begin
+  if me is null and not is_staff() then return null; end if;
+  with mo as (select * from member_xp(d - 29)), al as (select x.member_id, x.xp from member_xp(date '2024-01-01') x),
+  r as (select mo.*, coalesce(al.xp, 0) total, rank() over (order by mo.xp desc) rk, m.name, coalesce(h.show_on_board, false) shown
+        from mo join members m on m.id = mo.member_id left join al on al.member_id = mo.member_id left join member_health h on h.member_id = mo.member_id where mo.xp > 0)
+  select json_build_object(
+    'members', (select count(*) from r),
+    'top', (select coalesce(json_agg(json_build_object('rank', t.rk, 'xp', t.xp, 'total', t.total, 'me', t.member_id = me,
+              'name', case when t.shown or t.member_id = me then trim(split_part(trim(t.name), ' ', 1) || coalesce(' ' || nullif(left(split_part(trim(t.name), ' ', 2), 1), '') || '.', '')) end)
+              order by t.rk, t.total desc), '[]') from (select * from r order by rk, total desc limit 10) t),
+    'me', (select json_build_object('rank', r.rk, 'xp', r.xp, 'total', r.total, 'shown', r.shown,
+              'parts', json_build_object('visits', r.visits, 'weeks', r.weeks, 'workouts', r.workouts, 'exercises', r.exercises, 'logged', r.logged, 'balanced', r.balanced)) from r where r.member_id = me),
+    'total', (select al.xp from al where al.member_id = me)) into out;
+  return out;
+end $$;
+revoke all on function public.community_board() from public, anon;
+grant execute on function public.community_board() to authenticated;
+
 create or replace function public.restore_backup(p jsonb) returns json
 language plpgsql security definer set search_path = public as $$
 declare
