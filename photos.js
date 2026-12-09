@@ -65,8 +65,12 @@ export function createBackdrop(site, { scrim, still = false } = {}) {
     setTimeout(() => { if (old !== front) old.classList.remove('on', 'kb'); }, mode === 'fade' ? 1700 : 1350);
     schedule();
   }
-  function schedule() { clearTimeout(timer); if (list.length > 1 && on && !document.hidden) timer = setTimeout(() => next(), secs * hold(cur) * 1000); }
-  function next(opts) { if (!list.length) return; const i = list.indexOf(cur); show(list[(i + 1) % list.length], opts); }
+  // The reel only runs while it can be seen: not in a background tab, and not behind the signed-in member app
+  // (which hides it), so it never downloads photos nobody is looking at. It picks up again once it shows.
+  const visible = () => !document.hidden && el.getClientRects().length > 0;
+  function schedule() { clearTimeout(timer); timer = 0; if (list.length > 1 && on && visible()) timer = setTimeout(() => next(), secs * hold(cur) * 1000); }
+  function next(opts) { if (!list.length) return; if (!visible()) { timer = 0; return; } const i = list.indexOf(cur); show(list[(i + 1) % list.length], opts); }
+  new MutationObserver(() => { if (!timer && visible()) schedule(); }).observe(document.body, { attributes: true, attributeFilter: ['class', 'hidden'] });
   function setConfig(content) {
     const r = photoReel(content); secs = r.seconds; el.style.setProperty('--bd-s', (secs + 2) + 's');
     all = r.photos.filter(p => p.enabled !== false).map(p => p.id);
