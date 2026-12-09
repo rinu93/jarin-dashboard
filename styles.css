@@ -709,19 +709,12 @@ a{color:#D9A273}
 /* =====================================================================
    v18 · Night forge (matches the website, Dec 2026)
    True black ground, deeper panels, copper on the main button.
-   Headings and numbers in condensed heavy Archivo; the JARIN wordmark in wide Archivo,
-   like the lit sign on the building. Body text stays Inter.
+   Headings keep the original Outfit style (the owner preferred it to the condensed trial).
    ===================================================================== */
 :root{--bg:#050505;--surface:#0B0B0B;--surface-2:#131313;--line:#26211D;--fg:#EDE6DC;
-  --accent:#C8844E;--accent-2:#6E3F1E;--accent-soft:#1C140E;--mark2:#C8844E;
-  --display:"Archivo","Outfit",system-ui,sans-serif}
+  --accent:#C8844E;--accent-2:#6E3F1E;--accent-soft:#1C140E;--mark2:#C8844E}
 .auth{--accent:#C8844E;--bg:#050505;--surface:#0B0B0B;--surface-2:#131313;--line:#26211D;--fg:#EDE6DC;--mark2:#C8844E}
 html,body{background:#050505}
-body :is(h1,h2,h3,.head h1){font-family:var(--display);font-stretch:72%;font-weight:800;text-transform:uppercase;letter-spacing:0;color:#F2ECE4}
-.head h1,main>h1,.page-head h1{font-size:clamp(30px,3.2vw,44px);line-height:.95}
-.panel-head h2{font-size:19px;font-stretch:78%}
-body :is(.kpi .val,.donut-c,.gauge-v,.fn-bar b,.net b,.cmp-row b,.tgt-top b){font-family:var(--display);font-stretch:78%;font-weight:800}
-.brand .wordmark b,.logo .wm b{font-family:var(--display);font-stretch:125%;font-weight:900;letter-spacing:.06em;color:#C8844E!important}
 .btn.primary{background:#C8844E;color:#0A0806;border-color:transparent}
 .btn.primary:hover{background:#DD9C66;color:#0A0806}
 a{color:#D99A66}
@@ -730,7 +723,6 @@ a{color:#D99A66}
 .auth-card{background:linear-gradient(170deg,rgba(255,255,255,.05),rgba(255,255,255,0) 40%),rgba(8,8,8,.9)!important;border-color:rgba(255,255,255,.08)!important}
 /* photos: warm, dark grade; the dusk sky turns to night */
 .bd img{filter:sepia(.32) saturate(.85) brightness(.68) contrast(1.25)!important}
-body :is(h1,h2,h3,.head h1){text-transform:uppercase!important}
 /* a night fade over the top of the photo, so the sky reads dark like the website */
 .bd::before{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;background:linear-gradient(180deg,rgba(5,5,5,.9),rgba(5,5,5,.5) 30%,transparent 55%)}
 /* login: a night fade over the sky on the two building photos behind the card */
