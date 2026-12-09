@@ -1,0 +1,89 @@
+/* Weekly training overview card. Shared by the member portal and the team dashboard: keep identical in both repos.
+   Colours come from the host page's accent (--acc in the portal, --accent in the dashboard). */
+.fx{
+  --fx-acc:var(--acc,var(--accent,#C98A5B));--fx-fg:var(--fg,#F3ECE2);--fx-mut:var(--mut,var(--muted,#A49A92));
+  position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 20px;overflow:hidden;color:var(--fx-fg);isolation:isolate
+}
+/* the statue, whole, in its own column; overlays are placed in % of this 2:3 box */
+.fx-fig{position:relative;grid-column:2;grid-row:1;height:470px;aspect-ratio:2/3;margin:-12px -8px -12px 0;pointer-events:none}
+.fx-turn,.fx-face{position:absolute;inset:0}
+.fx-face img{position:absolute;user-select:none}
+.fx-base{inset:0;width:100%;height:100%;object-fit:contain;filter:grayscale(1) brightness(calc(.5 + .25 * var(--p))) contrast(1.08)}
+.fx .fx-face.back,.fx.back .fx-face.front{visibility:hidden}.fx.back .fx-face.back{visibility:visible}
+/* each worked muscle: its fibre picture in the muscle's colour, brighter with more sets, with a soft glow */
+.fx-m{opacity:var(--v);filter:drop-shadow(0 0 6px color-mix(in oklab,var(--c) 70%,transparent)) drop-shadow(0 0 16px color-mix(in oklab,var(--c) 35%,transparent))}
+.fx-flip{position:absolute;z-index:2;right:12px;top:12px;padding:7px 12px;border-radius:999px;font:600 12px/1 var(--body,inherit);color:var(--fx-fg);cursor:pointer;
+  background:rgba(14,12,12,.55);border:1px solid rgba(255,255,255,.12);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.fx-flip:hover{border-color:rgba(255,255,255,.3)}.fx-flip:focus-visible{outline:2px solid var(--fx-acc);outline-offset:2px}
+.fx-mus{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.fx-mus button{display:flex;align-items:center;gap:6px;min-height:32px;padding:5px 10px 5px 9px;border-radius:999px;font:600 12px/1 var(--body,inherit);color:var(--fx-fg);cursor:pointer;
+  background:color-mix(in oklab,var(--c) 14%,rgba(12,10,10,.6));border:1px solid color-mix(in oklab,var(--c) 40%,transparent)}
+.fx-mus button::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--c);box-shadow:0 0 8px var(--c)}
+.fx-mus button:hover{border-color:var(--c)}.fx-mus button:focus-visible{outline:2px solid var(--c);outline-offset:2px}
+.fx-mus i{font-style:normal;font-weight:500;color:var(--fx-mut)}
+.fx-mus svg{width:9px;height:9px;fill:currentColor;opacity:.7}
+/* clip player */
+.fx-clip{width:min(380px,92vw);max-height:94vh;padding:14px;border-radius:20px;border:1px solid color-mix(in oklab,var(--c) 35%,rgba(255,255,255,.08));background:#0A0909;color:#F3ECE2;overflow:auto}
+.fx-clip::backdrop{background:rgba(0,0,0,.72);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.fx-ch{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:10px}
+.fx-ch b{display:block;font-size:18px}.fx-cd{font-size:12.5px;color:#A49A92}
+.fx-cx{width:36px;height:36px;border-radius:50%;border:1px solid rgba(255,255,255,.14);background:transparent;color:inherit;font-size:14px;cursor:pointer;flex:none}
+.fx-ct{display:flex;gap:6px;margin-bottom:10px}
+.fx-ct button{flex:1;min-height:34px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:transparent;color:inherit;font:600 12px/1 inherit;cursor:pointer}
+.fx-ct button[aria-pressed="true"]{background:color-mix(in oklab,var(--c) 22%,transparent);border-color:var(--c)}
+.fx-clip video{display:block;width:100%;height:auto;aspect-ratio:9/16;max-height:72vh;border-radius:12px;background:#000;object-fit:contain}
+.fx-none{margin:10px 0 0;font-size:12.5px;color:var(--fx-mut)}
+
+.fx-body{position:relative;z-index:1;grid-column:1;grid-row:1;display:flex;flex-direction:column;gap:6px;min-width:0}
+.fx-wk{font-size:12px;color:var(--fx-mut)}
+.fx h3{margin:2px 0 0;font-family:var(--display,inherit);font-size:clamp(22px,2.4vw,30px);font-weight:800;line-height:1.1;display:flex;align-items:center;gap:10px}
+.fx-ok{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;flex:none;font-size:16px;background:var(--fx-acc);color:#140D08}
+.fx-body>p{margin:0;color:var(--fx-mut);font-size:13.5px}
+.fx-bar{max-width:520px;height:6px;margin-top:10px;border-radius:6px;background:color-mix(in oklab,var(--fx-mut) 22%,transparent);overflow:hidden}
+.fx-bar i{display:block;height:100%;width:calc(var(--p) * 100%);border-radius:inherit;background:linear-gradient(90deg,color-mix(in oklab,var(--fx-acc) 70%,#000),var(--fx-acc))}
+
+/* frosted, tinted tiles that sit over the figure */
+.fx-tiles{margin-top:auto;padding-top:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.fx-t{display:flex;flex-direction:column;gap:3px;min-width:0;padding:14px 14px 12px;border-radius:16px;
+  background:color-mix(in oklab,var(--fx-acc) 9%,rgba(16,12,10,.5));border:1px solid rgba(255,240,228,.09);
+  -webkit-backdrop-filter:blur(16px) saturate(1.25);backdrop-filter:blur(16px) saturate(1.25);box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+.fx-t small{font-size:12px;color:var(--fx-mut)}
+.fx-t b{font-family:var(--display,inherit);font-size:28px;font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}
+.fx-t b i{font-style:normal;font-size:13px;font-weight:600;color:var(--fx-mut);margin-left:3px}
+.fx-t span{font-size:12px;color:var(--fx-fg);opacity:.85}
+.fx-t code{margin-top:4px;font:11px/1.3 var(--body,inherit);color:var(--fx-mut);opacity:.8}
+.fx-t.z-ok span,.fx.full .fx-t[data-k="done"] span{color:color-mix(in oklab,var(--fx-acc) 60%,#fff);opacity:1}
+.fx-t.z-warn span,.fx-t.z-high span{color:#D9A27F;opacity:1}
+
+/* --t is a negative delay: if the page redraws mid-entrance, the new card carries on where the old one was */
+@media (prefers-reduced-motion:no-preference){
+  .fx.enter .fx-base{animation:fxImg 1.6s cubic-bezier(.2,.8,.2,1) var(--t,0ms) both}
+  /* muscles reveal one after another, bottom to top, as if the skin peels away */
+  .fx.enter .fx-m{animation:fxReveal 1.1s cubic-bezier(.3,.7,.2,1) calc(var(--t,0ms) + 600ms + var(--i) * 140ms) backwards}
+  .fx.enter .fx-mus li{animation:fxTile .6s cubic-bezier(.2,.8,.2,1) calc(var(--t,0ms) + 700ms) both}
+  .fx.turn .fx-turn{animation:fxTurn .56s cubic-bezier(.5,0,.5,1)}
+  .fx.enter .fx-bar i,.fx.bump .fx-bar i,.fx.won .fx-bar i{animation:fxBar 1.3s cubic-bezier(.2,.8,.2,1) var(--t,0ms) both}
+  .fx.enter .fx-t{animation:fxTile .8s cubic-bezier(.2,.8,.2,1) var(--t,0ms) both}
+  .fx.enter .fx-t:nth-child(2){animation-delay:calc(var(--t,0ms) + 80ms)}.fx.enter .fx-t:nth-child(3){animation-delay:calc(var(--t,0ms) + 160ms)}.fx.enter .fx-t:nth-child(4){animation-delay:calc(var(--t,0ms) + 240ms)}
+  .fx.bump .fx-m,.fx.won .fx-m{animation:fxFlare 1.4s ease-out calc(var(--i) * 90ms) 1}
+  .fx.won .fx-ok{animation:fxPop .7s cubic-bezier(.2,1.6,.4,1)}
+}
+/* waiting to be scrolled into view */
+.fx.pre .fx-base,.fx.pre .fx-m,.fx.pre .fx-t,.fx.pre .fx-mus li{opacity:0}.fx.pre .fx-bar i{width:0}
+@keyframes fxImg{from{opacity:0;transform:scale(1.07) translateY(12px);filter:grayscale(1) brightness(.12) contrast(1.15)}}
+@keyframes fxReveal{0%{opacity:0;clip-path:inset(100% -40px -40px -40px);filter:brightness(2.4) drop-shadow(0 0 2px var(--c))}60%{opacity:var(--v)}100%{clip-path:inset(-40px)}}
+@keyframes fxFlare{30%{filter:brightness(1.7) drop-shadow(0 0 10px var(--c)) drop-shadow(0 0 28px var(--c))}}
+@keyframes fxTurn{50%{transform:scaleX(.04)}}
+@keyframes fxBar{from{width:calc(var(--p0,0) * 100%)}}
+@keyframes fxPop{from{transform:scale(.3)}}
+@keyframes fxTile{from{opacity:0;transform:translateY(14px)}}
+
+@media (max-width:700px){
+  .fx{grid-template-columns:minmax(0,1fr)}
+  .fx-fig{grid-column:1;grid-row:1;justify-self:center;height:380px;margin:-6px 0 4px}
+  .fx-body{grid-row:2}
+  .fx-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fx h3{font-size:22px}
+  .fx-t{padding:12px}
+  .fx-t b{font-size:24px}
+}

@@ -5,6 +5,7 @@ import { logoUrl, BRAND, LOCKUP, TAGLINE, MARK } from './brand.js';
 import { supabase, configured } from './supabase.js';
 import { DEFAULT_CONTENT, contentFromRows, WORKOUT_LEVELS, OFFER_KINDS, LOGO_VIDEOS, WEEK, INTRO_SCREENS, introFor, GYM_PHOTOS, PHOTO_SITES, photoReel, PAGE_PHOTOS, PAGE_NAMES } from './content.js';
 import { mountReel } from './reel.js';
+import { fitCard, weekStats, afterFitCards } from './fitcard.js';
 import { showLoader } from './loader.js';
 import { createBackdrop } from './photos.js';
 const HOME = location.origin;
@@ -594,6 +595,7 @@ function vMember() {
       <section class="panel"><h2>Payments</h2>${m.payments.length ? `<div class="tbl-wrap"><table><thead><tr><th>Date</th><th>Type</th><th>Offer</th><th class="num">Amount</th><th>Invoice</th></tr></thead><tbody>${m.payments.slice().sort((a, x) => x.date.localeCompare(a.date) || String(x.inv || '').localeCompare(String(a.inv || ''))).map(p => `<tr><td>${esc(fmtDate(p.date))}<div class="meta">${esc(p.mode || '')}</div></td><td>${payLabel(p)}</td><td>${esc(p.offer || '—')}</td><td class="num">${esc(money(p.amount))}</td><td>${p.inv ? `<button class="btn sm" data-act="invoice" data-id="${m.id}" data-inv="${esc(p.inv)}">${esc(p.inv)}</button>` : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No payments recorded.</div>'}</section>
     </div>
     ${wkMemberPanel({ ...m, id })}
+    ${wkMusclePanel({ ...m, id })}
     <section class="panel"><div class="panel-head"><h2>Change history</h2><span class="meta">every edit, with who made it</span></div>
       ${hist === null ? '<div class="empty">Loading history…</div>' : hist.length ? `<div class="timeline">${hist.map(h => { const ch = Object.entries(h.changes || {}); const when = new Date(h.changed_at);
         return `<div class="tl ${h.event}"><i></i><div><div><b>${h.event === 'created' ? 'Registered' : 'Updated'}</b> <span class="meta">· ${esc(when.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }))} ${esc(when.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }))} · by ${esc(h.changed_by_name || 'system')}</span></div>${h.event === 'created' ? `<div class="meta">${ch.length} details recorded at registration</div>` : `<ul>${ch.map(([k, [o, n]]) => `<li><b>${esc(FIELD_LABELS[k] || k)}</b>: <span class="old">${esc(fmtField(k, o))}</span> → ${esc(fmtField(k, n))}</li>`).join('')}</ul>`}</div></div>`; }).join('')}</div>` : '<div class="empty">No changes recorded yet.</div>'}</section>
@@ -1594,7 +1596,7 @@ function renderApp() {
   const rb = renewalBuckets();
   const badges = { renewals: rb.due7.length, equipment: list('equipment').filter(e => eqState(e).cls === 'bad').length, enquiries: S.enquiries.filter(e => e.status === 'New').length, hiring: isManager() && S.hire ? S.hire.apps.filter(a => a.status === 'New').length : 0, approvals: isOwner() ? pendingApprovals() : 0, workouts: isManager() ? (S.wplans || []).filter(p => p.status === 'pending').length : 0, team: S.profiles.filter(p => p.role === 'pending' && p.portal !== 'member').length };
   renderNav(badges);
-  viewChanged();
+  viewChanged(); afterFitCards(main);
   document.body.classList.remove('authpage');
   $('#meName').textContent = me.full_name || me.email;
   const st = isOwner() ? null : myStaff(); const myCode = isOwner() ? me.owner_code : st && st.code; $('#meRole').innerHTML = `${esc(ROLE_LABEL[myRole()] || '')}${myCode ? ` · <span class="empcode">${esc(myCode)}</span>` : ''}`;
@@ -2192,6 +2194,14 @@ function wkMemberPanel(m) {
   return `<section class="panel"><div class="panel-head"><h2>Workout plans</h2><button class="btn sm primary" data-act="wkUnlock" data-id="${m.id}">Unlock a plan</button></div>
     <div class="meta">${days.size} workout day${days.size === 1 ? '' : 's'} logged · ${thisMonth} this month · ${esc(money(spent))} spent on plans</div>
     ${have.length ? `<div class="list">${have.map(({ p, a }) => { const pl = logs.filter(l => l.plan_id === p.id); return `<div class="li"><div><b>${esc(p.title)}</b><div class="meta">${esc(wkLevel(p.level))} · ${pl.length} workout${pl.length === 1 ? '' : 's'} ticked${pl.length ? ' · last ' + esc(fmtShort(pl.map(l => l.done_on).sort().pop())) : ''}</div></div><span class="chip good">${a === 'annual' ? 'Free with Annual' : 'Unlocked'}</span></div>`; }).join('')}</div>` : '<div class="empty">No plans unlocked yet. Members can still try Day 1 of every plan in the Member portal.</div>'}</section>`;
+}
+// Trainer view of the member's week: figure behind frosted tiles with numbers from standard training formulas (see fitcard.js).
+function wkMusclePanel(m) {
+  const all = S.wplans || []; const logs = (S.wlogs || []).filter(l => l.member_id === m.id && l.items && l.items.length);
+  if (!logs.length) return '';
+  const last = logs.slice().sort((a, b) => a.done_on.localeCompare(b.done_on)).pop(); const plan = all.find(p => p.id === last.plan_id) || null;
+  return `<section class="panel"><div class="panel-head"><h2>Training this week</h2><span class="meta">Resets every Monday</span></div>
+    ${fitCard({ id: `m-${m.id}`, sex: 'male', who: String(m.name || 'this member').split(' ')[0], s: weekStats(all, logs, { plan, today: today(), kg: m.weightKg }) })}</section>`;
 }
 function wkUnlockForm(memberId) {
   const m0 = S.members[memberId]; if (!m0) return; const m = { ...m0, id: memberId };
